@@ -61,6 +61,8 @@ reaches step 3 and cannot ask.
    what proves an acceptance line true, and order against other efforts. Shape is the layer
    count, and the choice of one pull request or a stack. The shape question states the
    review cost of each extra layer or pull request, from the sweep's size estimate.
+   Shape also covers each overlap with an open pull request that the sequencing comment
+   names. Ask which of its three shape options to use. The plan records the choice.
 
    Before each round, rule each frontier decision that is cheap to reverse (step 4). Ask the
    rest of the frontier in the round. Use `AskUserQuestion`, with at most four questions in
@@ -103,7 +105,8 @@ reaches step 3 and cannot ask.
    `<round> plan, approved <time>.`, with the approval time to the minute in UTC, for
    example `Round 15 plan, approved 2026-10-04T18:22Z.`. The time makes the line unique
    to this round. Trim the approved plan to its layers, with each layer's issues, branch, build model,
-   review model and file set, and the one layer that changes each version line. Add the
+   review model and file set, the one layer that changes each version line, and the option
+   chosen for each overlap. Add the
    done condition, the review shape, and an estimate, as [plan-shape.md](plan-shape.md)
    sections 3 and 4 say. Post it on every issue in the round, and end it with the same
    ``_Recorded by `workstreams:question` <date>._`` line.
@@ -138,9 +141,9 @@ reaches step 3 and cannot ask.
    and give its order: merge the layer below, retarget this layer onto the branch it
    merged into, then CI runs.
 
-   An open pull request of another effort can share files with the round. Apply the
-   pass-over rule of `/workstreams:sweep`, step 1. Name the pull request, and never stack a
-   layer on it.
+   An open pull request of another effort can share files with the round. Name the pull
+   request, the overlap, and the option the plan records for it. Stack a layer on it only
+   when that option is the stack.
 
 9. Report each frontier round, with what it asked and what the person answered. Report each
    ruling you took instead of a question, and why. Report the rulings comment, the plan

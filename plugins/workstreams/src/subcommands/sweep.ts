@@ -142,7 +142,7 @@ export interface Group {
 export interface SweepReport {
   readonly milestones: readonly MilestoneSummary[]
   /** Each open pull request with its `files` and `filesComplete`, so the
-   *  skill can pass over an issue that overlaps one. */
+   *  skill can name an issue's overlap with one. */
   readonly pullRequests: readonly PullRequestSummary[]
   readonly groups: readonly Group[]
   readonly unassigned: Group

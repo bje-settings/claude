@@ -4,7 +4,7 @@ description: What the /workstreams:sweep skill does, and every way it declines t
 stale_after: 2027-03-25
 generated:
   by: claude-opus-5-5
-  at: 2026-11-19
+  at: 2026-12-07
 ---
 
 # /workstreams:sweep skill flow
@@ -36,13 +36,16 @@ flowchart TD
     J --> K{claim cited to a line just read?}
     K -->|No| K1[Grep for it; a remembered claim is not a claim]
     K1 --> J
-    K -->|Yes| PO{an open pull request edits its files, carries code<br/>it needs, or has an incomplete file list:<br/>for that one, whatever the issue's files?}
-    PO -->|Yes| PO1[Pass it over: defer it, name the pull request,<br/>the reason and the overlap; never stack on it]
+    K -->|Yes| ND{an open pull request carries code it needs?}
+    ND -->|Yes| ND1[Defer it for needed code: name the pull request;<br/>wait for the merge, or stack on it if the person chooses]
+    ND -->|No| PO{an open pull request edits its files,<br/>or has an incomplete file list?}
+    PO -->|Yes| PO1[Keep it; name each overlap:<br/>the pull request, its files and regions]
     PO -->|No| KP[Keep it]
+    ND1 --> WE
     PO1 --> WE
     KP --> WE{with an ordered list, target number kept;<br/>or the list at its end?}
     WE -->|No| G
-    WE -->|Yes, none kept| WS([Stop: set size, and how many<br/>passed over for each reason]):::stop
+    WE -->|Yes, none kept| WS([Stop: set size, and how many<br/>deferred for needed code]):::stop
     WE -->|Yes| L[Classify, size, and estimate the review;<br/>an issue the caller leaves out is deferred, with its round]
 
     L --> M{touch the same file, region, or CI workflow,<br/>apart from a version line or separate README sections?}
@@ -57,11 +60,11 @@ flowchart TD
     P --> S
     R --> S
     FO -->|Yes| FO1[Fold them into one stream] --> S
-    FO -->|No| S[Sequencing comment on every affected issue]
+    FO -->|No| S[Sequencing comment on every affected issue;<br/>three shape options for each overlap]
     S --> T{hidden dependencies checked against the code?}
     T -->|No| T1[Check them; the last one stated from bodies alone was wrong]
     T1 --> S
-    T -->|Yes| U([Report: unblocked set, shape, what unlocks,<br/>blocked count, and each issue passed over])
+    T -->|Yes| U([Report: unblocked set, shape, what unlocks, blocked count,<br/>each overlap, and each issue deferred for needed code;<br/>when start invoked the sweep, it goes on to question in the same turn])
 
     classDef stop fill:#fff3e0,stroke:#e65100,color:#000
     classDef pause fill:#e3f2fd,stroke:#0d47a1,color:#000

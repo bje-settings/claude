@@ -4,7 +4,7 @@ description: What the /workstreams:question skill does, and every way it decline
 stale_after: 2027-03-25
 generated:
   by: claude-opus-5-5
-  at: 2026-11-19
+  at: 2026-12-07
 ---
 
 # /workstreams:question skill flow
@@ -14,7 +14,7 @@ What `/workstreams:question` does to one sweep report, and every way it declines
 ```mermaid
 flowchart TD
     C{sequencing comment posted?}
-    C -->|Yes| C1[Read it: unblocked set, what it unlocks,<br/>file map, collisions, shape, size,<br/>hidden dependencies]
+    C -->|Yes| C1[Read it: unblocked set, what it unlocks,<br/>file map, collisions, overlaps, shape, size,<br/>hidden dependencies]
     C -->|No| C2([Stop: say there is no sequencing comment]):::stop
     C1 --> D
 
@@ -23,7 +23,7 @@ flowchart TD
     D1 --> E{which case?}
     E -->|answer already in the tree, follows the guidance,<br/>or deviates with a recorded reason| E1[Record it as a ruling, with a citation] --> H
     E -->|deviates with no record,<br/>or the sources disagree| T[Put the question in the design tree]
-    E -->|genuinely the person's call| T
+    E -->|genuinely the person's call, such as<br/>the shape option for each overlap| T
     T --> H{another open item?}
     H -->|Yes| D
     H -->|No| HK{a local hook runs a full suite on every push?}
@@ -43,7 +43,7 @@ flowchart TD
     FL -->|Yes| FW[Wait for the Explore result] --> D
     FL -->|No| I[Rulings comment on every issue in the round<br/>and any issue a ruling touches]
 
-    I --> J[EnterPlanMode: write the plan;<br/>each layer fits one agent's budget, else split into more layers;<br/>one worktree for each agent]
+    I --> J[EnterPlanMode: write the plan;<br/>each layer fits one agent's budget, else split into more layers;<br/>one worktree for each agent; the option chosen for each overlap]
     J --> K{ExitPlanMode: approved?}
     K -->|No| J
     K -->|Yes| KR{rounds --all --issues: a round in flight now holds one of the issues,<br/>unavailable is not empty, or the command fails?}
@@ -65,7 +65,7 @@ flowchart TD
     W{an upper layer's base that no<br/>pull_request CI filter matches?}
     W -->|No, or a GitHub stack runs it| P
     W -->|Yes| W1[Comment on each issue: name the layer;<br/>merge the layer below, retarget, then CI runs] --> P
-    P[An open pull request of another effort shares files:<br/>apply the sweep's pass-over rule, name it, never stack on it]
+    P[An open pull request of another effort shares files:<br/>name it, the overlap and the option the plan records;<br/>stack on it only when that option is the stack]
 
     P --> Q([Report: what each frontier round asked and answered,<br/>the rulings, the two comments, housekeeping])
 
