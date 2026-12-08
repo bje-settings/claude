@@ -29,28 +29,28 @@ size (step 1, the walk).
 
    If nothing is unblocked, stop. Name the blocked issues (`blocked`) and how many there are.
 
-   **Pass over.** Each pull request carries `files`, the paths it changes, and
-   `filesComplete`. After step 3 maps an issue's files, pass the issue over for one of
-   three reasons:
+   **Open pull requests.** Each pull request carries `files`, the paths it changes, and
+   `filesComplete`. After step 3 maps an issue's files, check it against every open pull
+   request, also the viewer's:
 
-   - **Shared file**: an open pull request edits a file the issue would touch.
-   - **Needed code**: an open pull request carries code the issue depends on.
-   - **Short list**: an open pull request has `filesComplete` false. Its list is short, so
-     it is a possible overlap. Pass over every issue, whatever files it touches, and name
-     the short list as the overlap.
+   - **Overlap**: the pull request edits a file the issue would touch. Keep the issue.
+     Name the pull request, each file, and the regions that both touch.
+   - **Possible overlap**: the pull request has `filesComplete` false, so its file list is
+     incomplete. Keep the issue, and name the pull request as a possible overlap.
+   - **Needed code**: the pull request carries code the issue depends on. This is a
+     dependency. Defer the issue, and name the pull request and the code. The options are
+     to wait for it to merge, or to stack on its branch.
 
-   This applies to every open pull request, also the viewer's. Do not plan an issue you
-   pass over. Never stack a layer on a pull request the round does not own. Name each issue
-   passed over, the pull request, and the overlap. Continue with the rest.
+   Stack a layer on a pull request the round does not own only when the person chooses it.
 
    **The walk.** The caller can give an ordered list of issues and a target size. Then take
    the unblocked issues in the caller's order, not in the order of the report. Do steps 2
-   and 3 for each issue, then keep it or pass it over. An issue that is already fixed is
-   neither, and does not count toward the target. Stop when you keep the target number of
-   issues, 3 to 5 if the caller gives none, or at the end of the list. With no ordered
-   list, there is no target: the walk reaches every unblocked issue. If the walk keeps
-   none, stop and say so. Give the size of the set, and how many issues you passed over for
-   each reason. The set is the caller's ordered list, or else the unblocked set.
+   and 3 for each issue, then keep it or defer it for needed code. An issue that is already
+   fixed is neither, and does not count toward the target. Stop when you keep the target
+   number of issues, 3 to 5 if the caller gives none, or at the end of the list. With no
+   ordered list, there is no target: the walk reaches every unblocked issue. If the walk
+   keeps none, stop and say so. Give the size of the set, and how many issues you deferred
+   for needed code. The set is the caller's ordered list, or else the unblocked set.
 
 2. Read, do not remember. For every unblocked issue that the walk reaches, read the full
    body **and every comment**. A findings comment is often the specification; the body is
@@ -74,11 +74,11 @@ size (step 1, the walk).
    - **Classification**: work now, defer with a reason, blocked on another issue, or
      already fixed, with the commit ([file-map.md](file-map.md)). An issue the caller
      leaves out is deferred, with its round as the reason. Do not read, map, size or
-     comment on it. An issue passed over (step 1) is read and mapped, then deferred. Its
-     reason names the pull request and the overlap. It is not blocked: step 2 leaves the
-     blocked set alone.
+     comment on it. An issue deferred for needed code (step 1) is read and mapped, then
+     deferred. Its reason names the pull request and the code. It is not blocked: step 2
+     leaves the blocked set alone.
    - **Touched files and regions**, from step 3. Include files it may touch in comments
-     only.
+     only. Name each overlap from step 1, with its pull request.
    - **Size**: the build model and the review model per layer, and the session effort the
      round runs at, each with the reason. The stream agent inherits the session's effort.
      Say what the review is likely to cost as well as the stream.
@@ -108,6 +108,15 @@ size (step 1, the walk).
    carries the unblocked set and the file map. It names the collisions, the recommended
    shape with its argument, the size, and the hidden dependencies, each cited.
 
+   It names each overlap from step 1, and gives three shape options for it:
+
+   1. Base the work on the default branch. Resolve the conflict after whichever pull
+      request merges second.
+   2. Stack the work on the branch of the other pull request, when the round can depend
+      on it.
+   3. Open the pull request from the default branch first. Resolve the conflicts once the
+      other pull request merges.
+
    Check every hidden dependency against the code before you post the comment.
 
    End the comment with a line that names the primitive and the date:
@@ -122,5 +131,9 @@ size (step 1, the walk).
    2. The stream shape, with the argument for it.
    3. What the round unlocks once it lands, from each issue's own `unlocks`.
    4. How many issues are blocked, and their numbers.
-   5. Each issue passed over, with its pull request and overlap. Give the size of the set
-      and how many issues you passed over for each reason.
+   5. Each overlap, with its pull request, files and regions. Each issue deferred for
+      needed code, with its pull request. Give the size of the set, and how many issues
+      you deferred for needed code.
+
+   When `/workstreams:start` invoked the sweep, the caller goes on to
+   `/workstreams:question` in the same turn, after this report.
