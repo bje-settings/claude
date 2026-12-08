@@ -210,16 +210,18 @@ It posts the sequencing comment on every issue in the round. `skills/sweep/` car
 rules. `file-map.md` holds the mapping rules a file map must apply.
 
 The command gives the files of each open pull request. An open pull request can edit a
-file an issue would touch, or carry code the issue needs. Then the skill passes the
-issue over. A file list that is not complete is a possible overlap, so it passes over
-every issue, whatever its files. A passed-over issue is deferred, not blocked, and the
-report names its pull request and the overlap. No layer stacks on a pull request the
-round does not own.
+file an issue would touch. Then the skill keeps the issue, and names the overlap: the
+pull request, its files and the regions both touch. A file list that is not complete is
+a possible overlap. The skill names it, but gives it no shape options. The sequencing
+comment gives three shape options for each overlap, and `question` asks which one to use.
+An open pull request can also carry code the issue needs. Then the skill defers the
+issue, but does not block it. `question` asks whether the issue waits for that pull
+request to merge, or a layer stacks on it.
 
 With an ordered list and a target size from `start`, the sweep walks the list in that
 order. It reads, maps and checks each issue it reaches. It stops when it keeps the target
 number of issues, or at the end of the list. A stop gives the size of the set and how many
-issues it passed over for each reason.
+issues it deferred for needed code.
 
 It is `user-invocable: false`. `/workstreams:start` invokes it when a round has no plan
 yet, with a milestone, issue numbers, or no scope. With no scope, `start` also names the
