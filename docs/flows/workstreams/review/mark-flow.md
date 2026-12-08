@@ -25,7 +25,7 @@ flowchart TD
     C -->|Yes| D{Description of 140 characters<br/>or fewer?}
     D -->|No| Z1
     D -->|Yes| E{--head given?}
-    E -->|Yes| E1{A full 40-character sha?}
+    E -->|Yes| E1{A full sha, 40 or 64 hex characters?}
     E1 -->|No| Z1
     E1 -->|Yes| W
     E -->|No| F[Read the pull request]

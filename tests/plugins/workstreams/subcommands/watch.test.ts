@@ -1428,6 +1428,17 @@ describe('a watch that was told what it already knows', () => {
     expect(lines).toEqual([])
   })
 
+  it('stays silent about a known 64-character head, and still concludes it unless told', async () => {
+    const sha256 = 'c'.repeat(64)
+    const seeded = watchOver([{ heads: heads(head({ headSha: sha256, checks: all })) }])
+    await runWatch(['--ticks', '1', '--concluded', `259=${sha256}`], seeded.context)
+    expect(seeded.lines).toEqual([])
+
+    const known = watchOver([{ heads: heads(head({ headSha: sha256, checks: all })) }])
+    await runWatch(['--ticks', '1', '--since-head', `259=${sha256}`], known.context)
+    expect(known.lines).toEqual(['#259 ccccccc CONCLUDED: 3/3 required reported, all passed'])
+  })
+
   it('reports a head that moved since, as a new head', async () => {
     const { context, lines } = watchOver([{ heads: heads(head({ headSha: SHA_B })) }])
 
@@ -1536,6 +1547,22 @@ describe('the command line', () => {
       '--concluded is not repeatable; pass one comma-separated list',
     ],
     [['--concluded', `259=${SHA_A},259=${SHA_B}`], '--concluded names #259 twice'],
+    [
+      ['--concluded', `259=${'a'.repeat(39)}`],
+      `--concluded takes <number>=<full head sha> pairs, not "259=${'a'.repeat(39)}"`,
+    ],
+    [
+      ['--concluded', `259=${'a'.repeat(63)}`],
+      `--concluded takes <number>=<full head sha> pairs, not "259=${'a'.repeat(63)}"`,
+    ],
+    [
+      ['--concluded', `259=${'a'.repeat(65)}`],
+      `--concluded takes <number>=<full head sha> pairs, not "259=${'a'.repeat(65)}"`,
+    ],
+    [
+      ['--since-head', `259=${'a'.repeat(41)}`],
+      `--since-head takes <number>=<full head sha> pairs, not "259=${'a'.repeat(41)}"`,
+    ],
   ] as const) {
     it(`refuses ${argv.join(' ')}`, async () => {
       const { context } = watchOver([{}])
@@ -1563,6 +1590,20 @@ describe('parseSeeds', () => {
       ]),
     })
     expect(parseSeeds('', '--since-head')).toEqual({ outcome: 'ok', value: new Map() })
+  })
+
+  it('reads a 64-digit SHA-256 head, and refuses 39, 41, 63 and 65 digits', () => {
+    const long = 'd'.repeat(64)
+    expect(parseSeeds(`259=${long.toUpperCase()}`, '--since-head')).toEqual({
+      outcome: 'ok',
+      value: new Map([[259, long]]),
+    })
+    for (const length of [39, 41, 63, 65]) {
+      expect(parseSeeds(`259=${'d'.repeat(length)}`, '--since-head')).toEqual({
+        outcome: 'refused',
+        error: `--since-head takes <number>=<full head sha> pairs, not "259=${'d'.repeat(length)}"`,
+      })
+    }
   })
 })
 
