@@ -36,7 +36,8 @@ size (step 1, the walk).
    - **Overlap**: the pull request edits a file the issue would touch. Keep the issue.
      Name the pull request, each file, and the regions that both touch.
    - **Possible overlap**: the pull request has `filesComplete` false, so its file list is
-     incomplete. Keep the issue, and name the pull request as a possible overlap.
+     incomplete. Keep the issue, and name the pull request as a possible overlap. A
+     possible overlap gets no shape options (step 6).
    - **Needed code**: the pull request carries code the issue depends on. This is a
      dependency. Defer the issue, and name the pull request and the code. The options are
      to wait for it to merge, or to stack on its branch.
