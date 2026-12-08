@@ -178,7 +178,7 @@ notification.
 - On expiry, arm the watch again. Give it `--since-head` and `--concluded`, and build both
   from the full heads you know. A concluded head goes in `--concluded`; every other head
   goes in `--since-head`. Each flag takes one comma-separated list of
-  `<number>=<full 40-character sha>` pairs, for example
+  `<number>=<full commit sha (40 or 64 hex characters)>` pairs, for example
   `--concluded 302=<full sha>,303=<full sha>`. The new watch then stays silent about what
   it already said.
 - On an exit that is not an expiry, read the watch's last line. If the cause can clear,

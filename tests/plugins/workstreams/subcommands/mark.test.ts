@@ -86,27 +86,42 @@ describe('the command line', () => {
     [
       'a short --head',
       ['178', 'review-1', '--head', '9b13a20'],
-      '--head takes a full 40-character commit sha, not "9b13a20"',
+      '--head takes a full commit sha (40 or 64 hex characters), not "9b13a20"',
     ],
     [
       'a --head that is not hex',
       ['178', 'review-1', '--head', 'g'.repeat(40)],
-      `--head takes a full 40-character commit sha, not "${'g'.repeat(40)}"`,
+      `--head takes a full commit sha (40 or 64 hex characters), not "${'g'.repeat(40)}"`,
+    ],
+    [
+      'a --head of 39 characters',
+      ['178', 'review-1', '--head', 'a'.repeat(39)],
+      `--head takes a full commit sha (40 or 64 hex characters), not "${'a'.repeat(39)}"`,
     ],
     [
       'a --head of 41 characters',
       ['178', 'review-1', '--head', `${OTHER}a`],
-      `--head takes a full 40-character commit sha, not "${OTHER}a"`,
+      `--head takes a full commit sha (40 or 64 hex characters), not "${OTHER}a"`,
+    ],
+    [
+      'a --head of 63 characters',
+      ['178', 'review-1', '--head', 'a'.repeat(63)],
+      `--head takes a full commit sha (40 or 64 hex characters), not "${'a'.repeat(63)}"`,
+    ],
+    [
+      'a --head of 65 characters',
+      ['178', 'review-1', '--head', 'a'.repeat(65)],
+      `--head takes a full commit sha (40 or 64 hex characters), not "${'a'.repeat(65)}"`,
     ],
     [
       'a --head with a prefix',
       ['178', 'review-1', '--head', `x${OTHER}`],
-      `--head takes a full 40-character commit sha, not "x${OTHER}"`,
+      `--head takes a full commit sha (40 or 64 hex characters), not "x${OTHER}"`,
     ],
     [
       'a --head in capitals, which GitHub never gives',
       ['178', 'review-1', '--head', 'A'.repeat(40)],
-      `--head takes a full 40-character commit sha, not "${'A'.repeat(40)}"`,
+      `--head takes a full commit sha (40 or 64 hex characters), not "${'A'.repeat(40)}"`,
     ],
   ] as const) {
     it(`refuses ${what}, and reads and writes nothing`, async () => {
@@ -183,6 +198,16 @@ describe('the write', () => {
       value: `workstreams/rot-check success on ${OTHER} (#178)`,
     })
     expect(written.map((status) => status.sha)).toEqual([OTHER])
+  })
+
+  it('writes on a 64-character --head, a SHA-256 commit id', async () => {
+    const { gh, written } = recording({})
+    const sha256 = 'b'.repeat(64)
+
+    const answer = await runMark(['178', 'rot-check', '--head', sha256], { gh })
+
+    expect(answer.outcome).toBe('ok')
+    expect(written.map((status) => status.sha)).toEqual([sha256])
   })
 
   it('writes on the head of a pull request whose lists ran past one page', async () => {

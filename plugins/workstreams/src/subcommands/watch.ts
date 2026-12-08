@@ -215,9 +215,10 @@ export interface WatchContext {
   readonly stopped: () => boolean
 }
 
-/** A number and a full head sha, 40 hexadecimal digits. A short sha is
- *  refused: on a re-arm, a short sha made a known head read as new. */
-const SEED = /^([1-9][0-9]*)=([0-9a-fA-F]{40})$/
+/** A number and a full head sha: 40 hexadecimal digits (SHA-1) or 64
+ *  (SHA-256). A short sha is refused: on a re-arm, a short sha made a known
+ *  head read as new. */
+const SEED = /^([1-9][0-9]*)=([0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)$/
 
 /** The pairs a `--since-head` or `--concluded` value names, by number, or a
  *  refusal that says what was wrong. */
