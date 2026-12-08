@@ -4,7 +4,7 @@ description: What the /workstreams:start skill does on each call and each wake, 
 stale_after: 2027-03-27
 generated:
   by: claude-opus-5-5
-  at: 2026-11-19
+  at: 2026-12-08
 ---
 
 # /workstreams:start skill flow
