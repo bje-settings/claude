@@ -1564,6 +1564,20 @@ describe('parseSeeds', () => {
     })
     expect(parseSeeds('', '--since-head')).toEqual({ outcome: 'ok', value: new Map() })
   })
+
+  it('reads a 64-digit SHA-256 head, and refuses 39, 41, 63 and 65 digits', () => {
+    const long = 'd'.repeat(64)
+    expect(parseSeeds(`259=${long.toUpperCase()}`, '--since-head')).toEqual({
+      outcome: 'ok',
+      value: new Map([[259, long]]),
+    })
+    for (const length of [39, 41, 63, 65]) {
+      expect(parseSeeds(`259=${'d'.repeat(length)}`, '--since-head')).toEqual({
+        outcome: 'refused',
+        error: `--since-head takes <number>=<full head sha> pairs, not "259=${'d'.repeat(length)}"`,
+      })
+    }
+  })
 })
 
 /** A pull request detail for a number, for the reads of one that left the

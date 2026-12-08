@@ -43,8 +43,8 @@ push leaves it on an older commit of the pull request, where pr-state still
 reads it. A force-push takes that commit out of the pull request. Then
 pr-state reads it only when it was the head the force-push replaced.
 
---description is ${DESCRIPTION_LIMIT} characters at most. --head is a full 40-character
-commit sha. With --head, the pull request is not read.
+--description is ${DESCRIPTION_LIMIT} characters at most. --head is a full commit
+sha (40 or 64 hex characters). With --head, the pull request is not read.
 
 Exits 2 on a usage error, and on a pull request that GitHub says does not
 exist. Exits 1 when the pull request could not be read, or the write failed.`
@@ -112,9 +112,10 @@ export const runMark = async (
     )
   }
   // A full sha only. A status cannot be deleted, so the write must name
-  // one commit, and a short sha can come to match more than one.
-  if (head !== '' && !/^[0-9a-f]{40}$/.test(head)) {
-    return refused(`--head takes a full 40-character commit sha, not "${head}"`)
+  // one commit, and a short sha can come to match more than one. Accepts 40
+  // (SHA-1) or 64 (SHA-256) lowercase hex digits, as plugins/gh/src/prs.ts does.
+  if (head !== '' && !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(head)) {
+    return refused(`--head takes a full commit sha (40 or 64 hex characters), not "${head}"`)
   }
 
   const sha = await headToMark(context.gh, asked.value.pullRequest, head)
