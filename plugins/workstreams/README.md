@@ -719,8 +719,8 @@ request, or on `--head` (#377, mid-round ruling 14). `<name>` is `review-1`, `re
 through the dispatcher, because each skill that writes a status already may run it.
 
 `--description` is 140 characters at most. For `review-1`, `substantial` says that round 1
-changed logic, and any other description is minor. `--head` takes a full 40-character sha. With
-`--head`, the pull request is not read.
+changed logic, and any other description is minor. `--head` takes a full commit sha (40 or 64
+hex characters). With `--head`, the pull request is not read.
 
 A status cannot be deleted. A later push leaves it on an older commit of the pull request,
 where `pr-state` still reads it. A force-push takes that commit out of the pull request. Then

@@ -874,7 +874,7 @@ export const runPrState = async (
       '--round-1-head names the head round 1 reviewed, so it holds only with --round 1',
     )
   }
-  if (round1Head !== '' && !/^[0-9a-f]{7,40}$/.test(round1Head)) {
+  if (round1Head !== '' && !/^[0-9a-f]{7,64}$/.test(round1Head)) {
     return refused(`--round-1-head takes a commit sha, not "${round1Head}"`)
   }
 

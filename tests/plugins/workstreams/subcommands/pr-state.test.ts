@@ -1758,7 +1758,13 @@ describe('logic after the round 1 head (#356)', () => {
     expect(answer.outcome).toBe('refused')
   })
 
-  for (const value of ['Head', 'dda20bc.', 'dda20b', 'DDA20BC', `${ROUND_1_HEAD}0`] as const) {
+  for (const value of [
+    'Head',
+    'dda20bc.',
+    'dda20b',
+    'DDA20BC',
+    `${ROUND_1_HEAD}${'0'.repeat(25)}`,
+  ] as const) {
     it(`refuses --round-1-head "${value}", which is not a commit sha`, async () => {
       const answer = await ran(['178', '--round', '1', '--round-1-head', value], {})
 
@@ -1768,6 +1774,20 @@ describe('logic after the round 1 head (#356)', () => {
       })
     })
   }
+
+  it('accepts a 64-character sha, and refuses 65', async () => {
+    const report = await reportOf(
+      ['178', '--round', '1', '--round-1-head', 'a'.repeat(64)],
+      compared(),
+    )
+    expect(report.state).toBe('rot-check')
+
+    const answer = await ran(['178', '--round', '1', '--round-1-head', 'a'.repeat(65)], {})
+    expect(answer).toEqual({
+      outcome: 'refused',
+      error: `--round-1-head takes a commit sha, not "${'a'.repeat(65)}"`,
+    })
+  })
 
   it('accepts a short sha of seven characters', async () => {
     const report = await reportOf(['178', '--round', '1', '--round-1-head', 'dda20bc'], compared())
