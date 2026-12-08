@@ -7,6 +7,7 @@ One section per primitive:
    version line. Each layer fits one agent's budget. Split a layer that does not fit into
    more layers in the plan, never into slices by hand. Each agent has a worktree of its
    own. Name each overlap with an open pull request, and the shape option chosen for it.
+   Name each issue deferred for needed code, and the choice: wait, or stack on it.
 3. The review loop per layer, with its review model and reviewers. A plan with no review
    model for a layer is not ready for approval. State no count of review rounds. The
    review state machine sets the count: round 2 runs only when the substantial rule in

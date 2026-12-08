@@ -23,7 +23,7 @@ flowchart TD
     D1 --> E{which case?}
     E -->|answer already in the tree, follows the guidance,<br/>or deviates with a recorded reason| E1[Record it as a ruling, with a citation] --> H
     E -->|deviates with no record,<br/>or the sources disagree| T[Put the question in the design tree]
-    E -->|genuinely the person's call, such as<br/>the shape option for each overlap| T
+    E -->|genuinely the person's call, such as the shape option<br/>for each overlap, or wait or stack for needed code| T
     T --> H{another open item?}
     H -->|Yes| D
     H -->|No| HK{a local hook runs a full suite on every push?}
@@ -65,7 +65,7 @@ flowchart TD
     W{an upper layer's base that no<br/>pull_request CI filter matches?}
     W -->|No, or a GitHub stack runs it| P
     W -->|Yes| W1[Comment on each issue: name the layer;<br/>merge the layer below, retarget, then CI runs] --> P
-    P[An open pull request of another effort shares files:<br/>name it, the overlap and the option the plan records;<br/>stack on it only when that option is the stack]
+    P[An open pull request of another effort shares files:<br/>name it, the overlap and the option the plan records;<br/>a possible overlap has no option;<br/>stack on it only when the plan records a stack on it]
 
     P --> Q([Report: what each frontier round asked and answered,<br/>the rulings, the two comments, housekeeping])
 
