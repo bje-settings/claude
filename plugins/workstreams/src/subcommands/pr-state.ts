@@ -166,8 +166,8 @@ person or from a bot (#383). "botThreads" counts the bot threads apart
 from "unresolvedThreads". This reverses part of #219. #219 still holds
 by its second option: the report names each bot thread. The review skill
 replies on and resolves each one that a round settled, and each mermaid
-preview thread. It names each other bot thread for the person. A plain
-comment never holds the loop.
+preview thread. With CI green, any other thread, a person's too, gets one
+comment pass for each head. A plain comment never holds the loop.
 
 State awaiting-pr means GitHub said this pull request number does not exist.
 A read that failed for any other reason leaves state null instead. The
@@ -705,12 +705,12 @@ export const renderReport = (report: PrStateReport): string => {
     `comments: ${report.comments}${authors(report.commentAuthors)}`,
   )
   // A bot's own thread holds the loop at `fixing` too (#383). The line
-  // names it apart from a person's, so a reader knows who must answer.
-  // It says nothing at all when there is none.
+  // names it apart from a person's, so a reader knows who wrote it. With
+  // CI green, a comment pass settles it (#541). It says nothing at all
+  // when there is none.
   if (report.botThreads > 0) {
     lines.push(
-      `bot threads (waited on after a round): ${report.botThreads}` +
-        authors(report.botThreadAuthors),
+      `bot threads (held after a round): ${report.botThreads}` + authors(report.botThreadAuthors),
     )
   }
   if (report.sinceRound1 !== null) {
