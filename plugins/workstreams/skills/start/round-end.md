@@ -89,8 +89,8 @@ alone:
   made, take them from its return.
 
 Do not give an option for each item. When only one part has items, ask yes or no for that
-part: part 1 stays in the question text, and the `Yes` description carries its items in
-full. When no part has items, do not ask.
+part. Part 1 stays in the question text. The `Yes` description carries the items in full.
+When no part has items, do not ask.
 
 An action that only the person can do, such as a merge or a ruleset change, stays in the
 report. It is in no option, unless Claude can help with it.

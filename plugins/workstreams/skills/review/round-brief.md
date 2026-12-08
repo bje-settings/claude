@@ -186,7 +186,7 @@ that does not catch the revert, a retirement reason, a sentence a fix made untru
 Prose first, with the findings list of step 5. Then, on the LAST LINE, one JSON object:
 
 ```
-{"pr": <number>, "round": <round>,
+{"pr": <number>, "round": <round, or the string "comment">,
  "applied": [{"finding": "...", "source": "<reviewer>", "verified": "<file:line>", "change": "..."}],
  "rejected": [{"finding": "...", "source": "<reviewer>", "why": "<file:line>"}],
  "substantial": true|false, "pushed": true|false, "from": "<full 40-character sha>", "head": "<full 40-character sha>",
@@ -202,7 +202,7 @@ Prose first, with the findings list of step 5. Then, on the LAST LINE, one JSON 
 rediscover the context this one already read. `findings_file` is `null` when you wrote no
 file. `from` is the head named above. `ci` gives the state of each context at step 13,
 `pending` included, and the id of each workflow run with event `pull_request` on `head`.
-`threads` has each bot thread of step 5, and in a comment pass each thread of step 5: the
-commit that settled an APPLY, or `null` and the reason for a REJECT.
+`threads` has each bot thread of step 5. A comment pass lists each thread of step 5. Each
+entry has the commit that settled an APPLY, or `null` and the reason for a REJECT.
 `substantial` classifies your own commits: `<the substantial rule from SKILL.md,
 verbatim>`

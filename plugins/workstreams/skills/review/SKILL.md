@@ -60,7 +60,9 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
 ## Process
 
 0. Called with a comment pass's return (`"round": "comment"`): write no status and no round
-   comment. Settle each entry of its `threads`, as below.
+   comment. Settle each entry of its `threads`, as below, then return. No later round reviews
+   a push of the pass. When its `substantial` is true and `mark` already holds round 2 or the
+   rot check, name that push for the person in the return.
 
    Called with a round agent's JSON return: check its `substantial` against
    `git -C <worktree> diff <from> <head>`. `<worktree>` is any path from
@@ -107,7 +109,7 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
    | `merged`, `closed` | Nothing. The pull request already finished. Report the state, then return. |
    | `no-run` | No workflow run for this head. `gh pr close <n> && gh pr reopen <n>`. |
    | `review-1`, `review-2` | Step 3. CI can still run, or be red, at `review-1`: the round reads it. At `review-1` with `layerReturned: false`, the layer agent has not returned: dispatch no round. Report it, then return. |
-   | `fixing` | CI is not green, or a review thread is unresolved, from a person (`unresolvedThreads`) or a bot (`botThreads`, review bots such as Copilot included). Name the contexts that failed. Read the threads with the query of [round-brief.md](round-brief.md) step 5. Settle each mermaid preview thread by its rule there, with the two calls of step 0. Then look at the other unresolved threads, from a person or a bot. With a `green` `verdict` and one or more of them, dispatch one comment pass by step 3. Each head gets one pass, whatever round came before. When the caller names a pass that returned on this head, name each thread with its id for the person, and stop. |
+   | `fixing` | CI is not green, or a review thread is unresolved, from a person (`unresolvedThreads`) or a bot (`botThreads`, review bots such as Copilot included). Name the contexts that failed. Read the threads with the query of [round-brief.md](round-brief.md) step 5. Settle each mermaid preview thread by its rule there, with the two calls of step 0. Then look at the other unresolved threads, from a person or a bot. With a `green` `verdict` and one or more of them, dispatch one comment pass by step 3. Each head gets one pass, whatever round came before. When the caller names a pass that returned on this head, dispatch none. Name each thread with its id for the person, and stop. |
    | `rot-check` | Step 4. |
    | `done` | Step 5. |
 

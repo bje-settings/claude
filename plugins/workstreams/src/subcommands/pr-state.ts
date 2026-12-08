@@ -299,7 +299,7 @@ export interface PrStateReport {
    *  They hold the loop at `fixing` after a round, as a person's thread
    *  does (#383, which reverses part of #219). The review skill replies
    *  on and resolves each one that a round settled, and each mermaid
-   *  preview thread. It names each other one for the person. */
+   *  preview thread. With CI green, a comment pass settles each other one. */
   readonly botThreads: number
   readonly botThreadAuthors: readonly string[]
   readonly comments: number
@@ -381,8 +381,8 @@ export const verdictOf = (
  * ruling 7). That reverses part of #219, which left bot threads out
  * because nobody answered them. Now the review skill replies on and
  * resolves each one that a round settled, and each mermaid preview
- * thread. It names each other one for the person. A plain comment does not
- * hold the loop. The enterprise coverage bot posts one on every pull
+ * thread. With CI green, a comment pass settles each other one. A plain
+ * comment does not hold the loop. The enterprise coverage bot posts one on every pull
  * request here, and nobody resolves a comment.
  */
 export const deriveState = (facts: {
