@@ -98,8 +98,10 @@ flowchart TD
     N1 -->|Yes| S2([Stop]):::stop
     N -->|fixing| NF{a round agent at work on it?}
     NF -->|Yes| X
-    NF -->|No, CI green, a bot thread<br/>that no round settled| NB[Invoke /workstreams:review once for this head;<br/>a second such wake is a stop] --> X
-    NF -->|No, CI pending or a thread open| N3{ten wakes on this state?<br/>a check report does not count}
+    NF -->|No, CI green, a thread open<br/>from a person or a bot| NB{a comment pass already<br/>on this head?}
+    NB -->|No| NB1[Detach the kept worktree that holds the branch;<br/>invoke /workstreams:review once for this head:<br/>it dispatches one comment pass] --> X
+    NB -->|Yes| NB2([Stop: name each thread for the person]):::stop
+    NF -->|No, CI pending| N3{ten wakes on this state?<br/>a check report does not count}
     N3 -->|No| X
     N3 -->|Yes| S3([Stop: name the contexts not reported]):::stop
     NF -->|No, CI red| N4{an agent pushed the head?}
@@ -128,7 +130,7 @@ flowchart TD
     R -->|Yes: report before any question| Z[Round end: stop the watch if one runs; report state and merge sequence,<br/>decisions, old defects, scope changes, other items, cost]
     Z --> Z1{items with an action?}
     Z1 -->|No| Z3
-    Z1 -->|Yes| Z2([After the written report, ask one question: which parts' actions to accept;<br/>each option lists its items in full]):::pause
+    Z1 -->|Yes| Z2([After the written report, in the same turn, ask one question: which parts' actions to accept;<br/>the question text gives the state and the merge sequence;<br/>each option gives each item in full: the choice, why, the argument against, the reversal]):::pause
     Z2 --> Z4[Do each accepted action Claude owns;<br/>give the steps for each the person owns]
     Z4 --> Z3([Post the round-end record on each issue,<br/>with what was done; nothing merges])
 

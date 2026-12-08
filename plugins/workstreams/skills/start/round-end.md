@@ -73,15 +73,22 @@ Claude on the person's word. In each part, put the items with the same action to
 An item with no action is in no part. A fact for the record goes in the issue comment
 only. Write the items in ASD-STE100 Simplified Technical English.
 
-After the report message, ask one `AskUserQuestion` with one question,
+After the report message, in the same turn, ask one `AskUserQuestion` with one question,
 `multiSelect: true`. The person may see only the dialog, so the question must stand
-alone. Give one option for each of parts 2 to 5 that has an item. The label names the
-part and its actions. Examples: `Open the 4 new issues`,
-`Comment on #14 and #22; set #28 blocked by #17`. The description lists each item in
-full, as in the report, and says who does each action. The part 2 description names each
-decision and how to reverse it, not only a count. Do not give an option for each item.
-When only one part has items, ask yes or no for that part, with its items in full in the
-question. When no part has items, do not ask.
+alone:
+
+- **The question text** carries part 1: each pull request with its head and state, then
+  the merge sequence.
+- **One option for each of parts 2 to 5 that has an item.** The label names the part and
+  its actions. Examples: `Open the 4 new issues`,
+  `Comment on #14 and #22; set #28 blocked by #17`.
+- **Each option description** carries each item of its part in full: what was chosen, why,
+  the argument against, and how to reverse it. It also says who does each action. For a
+  part 2 item, take the four from its mid-round ruling comment. Never give only a count.
+
+Do not give an option for each item. When only one part has items, ask yes or no for that
+part: part 1 stays in the question text, and the `Yes` description carries its items in
+full. When no part has items, do not ask.
 
 An action that only the person can do, such as a merge or a ruleset change, stays in the
 report. It is in no option, unless Claude can help with it.
