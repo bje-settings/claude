@@ -39,10 +39,12 @@ flowchart TD
     K -->|Yes| ND{an open pull request carries code it needs?}
     ND -->|Yes| ND1[Defer it for needed code: name the pull request;<br/>wait for the merge, or stack on it if the person chooses]
     ND -->|No| PO{an open pull request edits its files,<br/>or has an incomplete file list?}
-    PO -->|Yes| PO1[Keep it; name each overlap:<br/>the pull request, its files and regions]
+    PO -->|Edits its files| PO1[Keep it; name each overlap:<br/>the pull request, its files and regions]
+    PO -->|Incomplete list| PO2[Keep it; name a possible overlap:<br/>the pull request, with no shape options]
     PO -->|No| KP[Keep it]
     ND1 --> WE
     PO1 --> WE
+    PO2 --> WE
     KP --> WE{with an ordered list, target number kept;<br/>or the list at its end?}
     WE -->|No| G
     WE -->|Yes, none kept| WS([Stop: set size, and how many<br/>deferred for needed code]):::stop
@@ -60,11 +62,11 @@ flowchart TD
     P --> S
     R --> S
     FO -->|Yes| FO1[Fold them into one stream] --> S
-    FO -->|No| S[Sequencing comment on every affected issue;<br/>three shape options for each overlap]
+    FO -->|No| S[Sequencing comment on every affected issue;<br/>three shape options for each overlap,<br/>none for a possible overlap]
     S --> T{hidden dependencies checked against the code?}
     T -->|No| T1[Check them; the last one stated from bodies alone was wrong]
     T1 --> S
-    T -->|Yes| U([Report: unblocked set, shape, what unlocks, blocked count,<br/>each overlap, and each issue deferred for needed code;<br/>when start invoked the sweep, it goes on to question in the same turn])
+    T -->|Yes| U([Report: unblocked set, shape, what unlocks, blocked count,<br/>each overlap and possible overlap, and each issue deferred for needed code;<br/>when start invoked the sweep, start goes on to question in the same turn])
 
     classDef stop fill:#fff3e0,stroke:#e65100,color:#000
     classDef pause fill:#e3f2fd,stroke:#0d47a1,color:#000

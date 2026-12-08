@@ -30,8 +30,8 @@ size (step 1, the walk).
    If nothing is unblocked, stop. Name the blocked issues (`blocked`) and how many there are.
 
    **Open pull requests.** Each pull request carries `files`, the paths it changes, and
-   `filesComplete`. After step 3 maps an issue's files, check it against every open pull
-   request, also the viewer's:
+   `filesComplete`. After step 3 maps an issue's files, check the issue against every open
+   pull request, also the viewer's:
 
    - **Overlap**: the pull request edits a file the issue would touch. Keep the issue.
      Name the pull request, each file, and the regions that both touch.
@@ -40,7 +40,7 @@ size (step 1, the walk).
      possible overlap gets no shape options (step 6).
    - **Needed code**: the pull request carries code the issue depends on. This is a
      dependency. Defer the issue, and name the pull request and the code. The options are
-     to wait for it to merge, or to stack on its branch.
+     to wait for it to merge, or to stack on its branch. Needed code wins over an overlap.
 
    Stack a layer on a pull request the round does not own only when the person chooses it.
 
@@ -75,11 +75,11 @@ size (step 1, the walk).
    - **Classification**: work now, defer with a reason, blocked on another issue, or
      already fixed, with the commit ([file-map.md](file-map.md)). An issue the caller
      leaves out is deferred, with its round as the reason. Do not read, map, size or
-     comment on it. An issue deferred for needed code (step 1) is read and mapped, then
-     deferred. Its reason names the pull request and the code. It is not blocked: step 2
-     leaves the blocked set alone.
+     comment on it. Read and map an issue with needed code (step 1), then defer it. Its
+     reason names the pull request and the code. It is not blocked: step 2 leaves the
+     blocked set alone.
    - **Touched files and regions**, from step 3. Include files it may touch in comments
-     only. Name each overlap from step 1, with its pull request.
+     only. Name each overlap and possible overlap from step 1, with its pull request.
    - **Size**: the build model and the review model per layer, and the session effort the
      round runs at, each with the reason. The stream agent inherits the session's effort.
      Say what the review is likely to cost as well as the stream.
@@ -109,7 +109,8 @@ size (step 1, the walk).
    carries the unblocked set and the file map. It names the collisions, the recommended
    shape with its argument, the size, and the hidden dependencies, each cited.
 
-   It names each overlap from step 1, and gives three shape options for it:
+   It names each overlap and each possible overlap from step 1. It gives a possible
+   overlap no options. It gives each overlap three shape options:
 
    1. Base the work on the default branch. Resolve the conflict after whichever pull
       request merges second.
@@ -132,9 +133,9 @@ size (step 1, the walk).
    2. The stream shape, with the argument for it.
    3. What the round unlocks once it lands, from each issue's own `unlocks`.
    4. How many issues are blocked, and their numbers.
-   5. Each overlap, with its pull request, files and regions. Each issue deferred for
-      needed code, with its pull request. Give the size of the set, and how many issues
-      you deferred for needed code.
+   5. Each overlap, with its pull request, files and regions. Each possible overlap, with
+      its pull request. Each issue deferred for needed code, with its pull request. Give
+      the size of the set, and how many issues you deferred for needed code.
 
    When `/workstreams:start` invoked the sweep, the caller goes on to
    `/workstreams:question` in the same turn, after this report.
