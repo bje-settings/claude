@@ -137,12 +137,13 @@ brief, the rulings comment, whichever exist. Name the file or the comment id.>`
 
 ## A comment pass
 
-When `<round>` is `comment`, this round is a comment pass. CI was green and a review
-thread was unresolved, from a person or a bot. Do steps 1 and 2. Skip steps 3 and 4: a
-comment pass dispatches no reviewer. At step 5, read the threads with the same query. Each
-unresolved thread is a finding, from a person or a bot, verified by steps 6 and 7. Then do
-steps 8 to 14. Put every thread of step 5 in `threads`, the person's threads too: the
-caller replies on each one and resolves it.
+For a comment pass, the caller fills the round with `comment` and the reviewers with
+`none`. CI was green, and a review thread was unresolved. Do steps 1 and 2. Skip steps 3
+and 4: a comment pass dispatches no reviewer. At step 5, read the threads with the same
+query. Each unresolved thread is a finding, from a person or a bot. Verify it by steps 6
+and 7. Then do steps 8 to 14. Put every thread of step 5 in `threads`, the person's
+threads too. The caller replies on each one and resolves it. In the return, `round` is
+the string `"comment"`.
 
 ## What you never do
 
@@ -202,7 +203,6 @@ rediscover the context this one already read. `findings_file` is `null` when you
 file. `from` is the head named above. `ci` gives the state of each context at step 13,
 `pending` included, and the id of each workflow run with event `pull_request` on `head`.
 `threads` has each bot thread of step 5, and in a comment pass each thread of step 5: the
-commit that settled an APPLY, or `null` and the reason for a REJECT. `round` is `comment`
-for a comment pass.
+commit that settled an APPLY, or `null` and the reason for a REJECT.
 `substantial` classifies your own commits: `<the substantial rule from SKILL.md,
 verbatim>`

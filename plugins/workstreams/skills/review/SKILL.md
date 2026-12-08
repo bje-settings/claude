@@ -107,7 +107,7 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
    | `merged`, `closed` | Nothing. The pull request already finished. Report the state, then return. |
    | `no-run` | No workflow run for this head. `gh pr close <n> && gh pr reopen <n>`. |
    | `review-1`, `review-2` | Step 3. CI can still run, or be red, at `review-1`: the round reads it. At `review-1` with `layerReturned: false`, the layer agent has not returned: dispatch no round. Report it, then return. |
-   | `fixing` | CI is not green, or a review thread is unresolved, from a person (`unresolvedThreads`) or a bot (`botThreads`, review bots such as Copilot included). Name the contexts that failed. Read the threads with the query of [round-brief.md](round-brief.md) step 5. Settle each mermaid preview thread by its rule there, with the two calls of step 0. With a `green` `verdict` and another unresolved thread, from a person or a bot, dispatch one comment pass by step 3: one pass for each head, whatever round came before. A caller that names a comment pass already returned on this head: name each thread with its id, for the person, and stop. |
+   | `fixing` | CI is not green, or a review thread is unresolved, from a person (`unresolvedThreads`) or a bot (`botThreads`, review bots such as Copilot included). Name the contexts that failed. Read the threads with the query of [round-brief.md](round-brief.md) step 5. Settle each mermaid preview thread by its rule there, with the two calls of step 0. Then look at the other unresolved threads, from a person or a bot. With a `green` `verdict` and one or more of them, dispatch one comment pass by step 3. Each head gets one pass, whatever round came before. When the caller names a pass that returned on this head, name each thread with its id for the person, and stop. |
    | `rot-check` | Step 4. |
    | `done` | Step 5. |
 
@@ -119,8 +119,8 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
    findings and rejected list, from the round 1 return that the caller passes. Fill in
    every placeholder the template names, except `<worktree>`; a brief with a placeholder
    left in it is a round that will guess. The install comes from the lock file, by the
-   rule of [the stream skill](../stream/SKILL.md) step 1. A comment pass has `<round>`
-   `comment` and no reviewers, and takes the brief's comment pass section.
+   rule of [the stream skill](../stream/SKILL.md) step 1. For a comment pass, fill the round
+   with `comment` and the reviewers with `none`, by the brief's comment pass section.
 
    Reviewers by what the diff changes, from `gh pr diff <n> --name-only`:
 

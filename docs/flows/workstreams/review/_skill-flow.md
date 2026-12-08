@@ -3,8 +3,8 @@ type: Reference
 description: What the /workstreams:review skill does in one step, and every way it declines to act.
 stale_after: 2027-03-27
 generated:
-  by: claude-opus
-  at: 2026-11-16
+  by: claude-opus-5-5
+  at: 2026-12-07
 ---
 
 # /workstreams:review skill flow

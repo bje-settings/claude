@@ -82,9 +82,11 @@ alone:
 - **One option for each of parts 2 to 5 that has an item.** The label names the part and
   its actions. Examples: `Open the 4 new issues`,
   `Comment on #14 and #22; set #28 blocked by #17`.
-- **Each option description** carries each item of its part in full: what was chosen, why,
-  the argument against, and how to reverse it. It also says who does each action. For a
-  part 2 item, take the four from its mid-round ruling comment. Never give only a count.
+- **Each option description** carries each item of its part in full, as in the report, and
+  says who does each action. Never give only a count.
+- **A part 2 item** gives what was chosen, why, the argument against, and how to reverse
+  it. A mid-round ruling comment holds all four. For a choice that a stream or a review
+  made, take them from its return.
 
 Do not give an option for each item. When only one part has items, ask yes or no for that
 part: part 1 stays in the question text, and the `Yes` description carries its items in
