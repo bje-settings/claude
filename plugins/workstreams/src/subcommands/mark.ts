@@ -112,8 +112,8 @@ export const runMark = async (
     )
   }
   // A full sha only. A status cannot be deleted, so the write must name
-  // one commit, and a short sha can come to match more than one. Accepts 40
-  // (SHA-1) or 64 (SHA-256) lowercase hex digits, as plugins/gh/src/prs.ts does.
+  // one commit, and a short sha can come to match more than one. The pattern
+  // takes 40 (SHA-1) or 64 (SHA-256) lowercase hex digits.
   if (head !== '' && !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(head)) {
     return refused(`--head takes a full commit sha (40 or 64 hex characters), not "${head}"`)
   }
