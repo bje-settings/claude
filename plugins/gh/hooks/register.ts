@@ -31,6 +31,7 @@
 // (ADR 007, ruling 8). Do not add a suffix.
 import type { EngineInterface, Register, RenderElement, Timer } from 'claude-code'
 import {
+  commandsOf,
   DENY_REASON,
   guardOffText,
   TYPES_TIMEOUT_MS,
@@ -243,7 +244,7 @@ export const register: Register = (on) => {
       if ((await readTypes($, typesCache, repo)) === 'types') return { deny: DENY_REASON }
     }
     const ran = await next(e)
-    if (ran.deny === undefined && changesCounts(e.command)) void refreshHere($, pin)
+    if (ran.deny === undefined && changesCounts(commandsOf(e.command))) void refreshHere($, pin)
     return ran
   })
 }

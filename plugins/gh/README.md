@@ -186,8 +186,9 @@ shows the problem text.
 | 🛡️ | Open Dependabot alerts. |
 
 The module starts the first check when the session starts, and the session does not wait for
-it. It checks again every five minutes, and after each Bash command that starts with `git` or
-`gh`, or runs `/gh:sync`. Only one check runs at a time. A request that comes during a check
+it. It checks again every five minutes, and after each Bash command in which any command starts
+with `git` or `gh`, or runs `/gh:sync`. It splits the command by the rules of the `gh issue
+create` section. Only one check runs at a time. A request that comes during a check
 starts one more check after it. The first check can read the counts before the change. When
 every count is zero, the module clears the row.
 

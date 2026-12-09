@@ -244,6 +244,20 @@ test('a Bash git call refreshes the pin', async ($, on) => {
   expect(seen.statuses).toEqual(['[behind]', '[✂️ 2]'])
 })
 
+test('a chained Bash git call refreshes the pin', async ($, on) => {
+  const { seen, clock } = stub(on, (index) =>
+    ran(index === 0 ? report({ behind: 1 }) : report({ prune: 2 })),
+  )
+
+  await $.session.start(START)
+  await clock.settle()
+  await $.tool.call({ tool: 'Bash', command: 'cd repo && git pull' })
+  await clock.settle()
+
+  expect(seen.runs.length).toBe(2)
+  expect(seen.statuses).toEqual(['[behind]', '[✂️ 2]'])
+})
+
 test('a Bash ls call does not refresh the pin', async ($, on) => {
   const { seen, clock } = stub(on, () => ran(report({ behind: 1 })))
 
