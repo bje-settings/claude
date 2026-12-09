@@ -2,6 +2,7 @@
 // runs under `claude plugin test` (`register.test.tsx`). These functions are
 // in `src/`, so vitest measures them.
 import { expect, it } from 'vitest'
+import { commandsOf } from '#gh/issue-create.ts'
 import {
   changesCounts,
   failureText,
@@ -39,8 +40,17 @@ it('refreshes after a git or gh command, and after the sync of this plugin', () 
     'node "/home/me/.claude/plugins/gh/scripts/gh.ts" sync',
     'node /home/me/plugins/gh/scripts/gh.ts sync --dry-run',
     'node "/p/scripts/gh.ts" sync-repo /a/repo',
+    'cd repo && git pull',
+    'a; gh pr list',
+    'a || git fetch',
+    'x | git apply',
+    '(cd a && git pull)',
+    'cd x && node "/p/scripts/gh.ts" sync',
+    'git pull && npm test',
+    'git push; echo done',
+    'cd a && git pull && ls',
   ]) {
-    expect([command, changesCounts(command)]).toEqual([command, true])
+    expect([command, changesCounts(commandsOf(command))]).toEqual([command, true])
   }
 })
 
@@ -50,13 +60,15 @@ it('does not refresh after any other command', () => {
     'echo git pull',
     'gitk',
     'ghq list',
-    'cd repo && git pull',
     'node scripts/other.ts sync',
     'node "/p/scripts/gh.ts" issues',
     'node "/p/scripts/gh.ts" syncer',
+    'echo "a && git b"',
+    'FOO=1 git pull',
+    'cd a && gitk',
     '',
   ]) {
-    expect([command, changesCounts(command)]).toEqual([command, false])
+    expect([command, changesCounts(commandsOf(command))]).toEqual([command, false])
   }
 })
 

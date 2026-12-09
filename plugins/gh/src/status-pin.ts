@@ -18,21 +18,25 @@ export const RUN_TIMEOUT_MS = 15_000
 /** The `gh: ` prefix of each log line of the module. */
 const PREFIX = 'gh: '
 
-/** A Bash command that starts with `git` or `gh` as a word of its own. */
+/** The text of one simple command: its words, joined by one space. It starts
+ *  with `git` or `gh` as a word of its own. */
 const GIT_OR_GH = /^(?:git|gh)(?:\s|$)/
 
-/** A Bash command that runs this plugin's `sync` or `sync-repo`: the work
+/** The text of one simple command that runs this plugin's `sync` or `sync-repo`: the work
  *  of `/gh:sync`, which its skill runs as `node "<root>/scripts/gh.ts" sync`. */
 const GH_SYNC = /^node\s+"?[^"\s]*\/scripts\/gh\.ts"?\s+sync(?:-repo)?(?:\s|$)/
 
 /**
- * True when a Bash command starts with `git` or `gh`, or with the sync of
- * this plugin. Any other command, such as `ls`, does not refresh the row.
+ * True when any simple command of a Bash call starts with `git` or `gh`, or
+ * runs the sync of this plugin. `commands` is a list of simple commands, each
+ * a list of words. `commandsOf` in `issue-create.ts` makes it. Any other
+ * command, such as `ls`, does not refresh the row.
  */
-export const changesCounts = (command: string): boolean => {
-  const trimmed = command.trim()
-  return GIT_OR_GH.test(trimmed) || GH_SYNC.test(trimmed)
-}
+export const changesCounts = (commands: readonly (readonly string[])[]): boolean =>
+  commands.some((words) => {
+    const text = words.join(' ')
+    return GIT_OR_GH.test(text) || GH_SYNC.test(text)
+  })
 
 /** How one `status` run ended, when it did not give a report. */
 export type RunFailure =
