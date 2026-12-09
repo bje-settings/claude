@@ -3,8 +3,8 @@ type: Reference
 description: How `workstreams.ts pr-state` reads one pull request and its checks into a verdict and a review-loop state, and each way it stops.
 stale_after: 2027-03-25
 generated:
-  by: claude-opus
-  at: 2026-10-13
+  by: claude-opus-5-5
+  at: 2026-12-07
 ---
 
 # pr-state flow
@@ -103,7 +103,8 @@ A bot's own thread, a review bot such as Copilot included, is named apart, under
 After a round, it gives `fixing`, as a person's thread does (#383, round 15 ruling 7). This
 reverses part of #219. #219 still holds by its second option: the report names each bot thread.
 The review skill replies on and resolves each one that a round settled, and each mermaid preview
-thread. It names each other bot thread for the person. A plain comment never blocks `done`.
+thread. With CI green, any other thread, a person's too, gets one comment pass for each head. The
+skill resolves each thread the pass settled. A plain comment never blocks `done`.
 
 State `awaiting-pr` means GitHub itself named the number NOT_FOUND. Every other reason leaves no
 state at all. A malformed reply is one such reason. A repository gh could not resolve is

@@ -23,6 +23,7 @@ the caller. When neither names one, choose it by this rule. Do not ask, and do n
   `hooks/`, as in [Statuses](#statuses).
 - `opus` for round 1 when the layer is new behaviour at the top of a stream.
 - `sonnet` for any other round 1: prose, tests, metadata or renames.
+- For a comment pass (step 2, `fixing`), the round 1 rule over the same diff.
 
 Give the model and the reason in the return of the call that dispatches the round.
 
@@ -58,13 +59,18 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
 
 ## Process
 
-0. Called with a round agent's JSON return: check its `substantial` against
+0. Called with a comment pass's return (`"round": "comment"`): write no status and no round
+   comment. Settle each entry of its `threads`, as below, then return. No later round reviews
+   a push of the pass. When its `substantial` is true and `mark` already holds round 2 or the
+   rot check, name that push for the person in the return.
+
+   Called with a round agent's JSON return: check its `substantial` against
    `git -C <worktree> diff <from> <head>`. `<worktree>` is any path from
    `git worktree list`: all worktrees share one object store. The diff decides the
    description. Record that round's status with `mark` and its `head`, and name any
    disagreement. A `mark` that failed is a stop: say so, post no comment, and settle no thread. Then post the round
    comment. A comment that did not post is no stop: the status is the state. Name it in the
-   return. Then settle each entry of the return's `bot_threads`. Reply `Fixed in <commit>.`,
+   return. Then settle each entry of the return's `threads`. Reply `Fixed in <commit>.`,
    or `Not changed: <reason>.` when `commit` is `null`. Then resolve the thread, and return.
 
    ```bash
@@ -103,7 +109,7 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
    | `merged`, `closed` | Nothing. The pull request already finished. Report the state, then return. |
    | `no-run` | No workflow run for this head. `gh pr close <n> && gh pr reopen <n>`. |
    | `review-1`, `review-2` | Step 3. CI can still run, or be red, at `review-1`: the round reads it. At `review-1` with `layerReturned: false`, the layer agent has not returned: dispatch no round. Report it, then return. |
-   | `fixing` | CI is not green, or a review thread is unresolved, from a person or a bot (`botThreads`, review bots such as Copilot included). Name the contexts that failed. A bot thread that no round settled, such as one a push opened after the round, is yours: read the threads with the query of [round-brief.md](round-brief.md) step 5. Settle each mermaid preview thread by its rule there, with the two calls of step 0. No round can run while this state holds. So name each other bot thread with its id, for the person, and stop. |
+   | `fixing` | CI is not green, or a review thread is unresolved, from a person (`unresolvedThreads`) or a bot (`botThreads`, review bots such as Copilot included). Name the contexts that failed. Read the threads with the query of [round-brief.md](round-brief.md) step 5. Settle each mermaid preview thread by its rule there, with the two calls of step 0. Then look at the other unresolved threads, from a person or a bot. With a `green` `verdict` and one or more of them, dispatch one comment pass by step 3. Each head gets one pass, whatever round came before. When the caller names a pass that returned on this head, dispatch none. Name each thread with its id for the person, and stop. |
    | `rot-check` | Step 4. |
    | `done` | Step 5. |
 
@@ -115,7 +121,8 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
    findings and rejected list, from the round 1 return that the caller passes. Fill in
    every placeholder the template names, except `<worktree>`; a brief with a placeholder
    left in it is a round that will guess. The install comes from the lock file, by the
-   rule of [the stream skill](../stream/SKILL.md) step 1.
+   rule of [the stream skill](../stream/SKILL.md) step 1. For a comment pass, fill the round
+   with `comment` and the reviewers with `none`, by the brief's comment pass section.
 
    Reviewers by what the diff changes, from `gh pr diff <n> --name-only`:
 
@@ -144,4 +151,4 @@ test file, a file under a test directory, or a Markdown file. Then the state is 
 5. Report five things, with the URL of each comment posted, and each comment that did not
    post: the state reached, what each round applied and rejected with its
    reason, the rot check's corrections, anything returned under `lower_layer`, and each
-   bot thread the caller settled, with its reply.
+   thread the caller settled, with its reply.

@@ -76,7 +76,7 @@ brief, the rulings comment, whichever exist. Name the file or the comment id.>`
    A thread whose author is a `Bot` is a finding like any other, verified the same way.
    A mermaid preview thread (author `github-actions`, body starts `<!-- mermaid-preview:`)
    is informational: REJECT it, with the reason "mermaid preview, no code change". Put
-   each bot thread in `bot_threads` in your return: the caller replies on it and
+   each bot thread in `threads` in your return: the caller replies on it and
    resolves it.
 6. Verify every finding against the files before you act, and verify every REJECT the
    same way. Cite a file and a line. A correction to prose cites the RFC, the ADR, or
@@ -135,6 +135,16 @@ brief, the rulings comment, whichever exist. Name the file or the comment id.>`
 14. Run `git status --porcelain` in the worktree again. The caller checks the root
     checkout.
 
+## A comment pass
+
+For a comment pass, the caller fills the round with `comment` and the reviewers with
+`none`. CI was green, and a review thread was unresolved. Do steps 1 and 2. Skip steps 3
+and 4: a comment pass dispatches no reviewer. At step 5, read the threads with the same
+query. Each unresolved thread is a finding, from a person or a bot. Verify it by steps 6
+and 7. Then do steps 8 to 14. Put every thread of step 5 in `threads`, the person's
+threads too. The caller replies on each one and resolves it. In the return, `round` is
+the string `"comment"`.
+
 ## What you never do
 
 - Never edit the pull request's title or body, any issue body, or any issue comment.
@@ -176,13 +186,13 @@ that does not catch the revert, a retirement reason, a sentence a fix made untru
 Prose first, with the findings list of step 5. Then, on the LAST LINE, one JSON object:
 
 ```
-{"pr": <number>, "round": <round>,
+{"pr": <number>, "round": <round, or the string "comment">,
  "applied": [{"finding": "...", "source": "<reviewer>", "verified": "<file:line>", "change": "..."}],
  "rejected": [{"finding": "...", "source": "<reviewer>", "why": "<file:line>"}],
  "substantial": true|false, "pushed": true|false, "from": "<full commit sha (40 or 64 hex characters)>", "head": "<full commit sha (40 or 64 hex characters)>",
  "ci": {"runs": [<run id>], "contexts": {"<context>": "<state>"}}, "reruns": <n>,
  "lower_layer": [{"finding": "...", "evidence": "..."}],
- "bot_threads": [{"thread": "<thread id>", "commit": "<sha>"|null, "reason": "..."}],
+ "threads": [{"thread": "<thread id>", "commit": "<sha>"|null, "reason": "..."}],
  "rot_list": ["..."], "findings_file": "<path>",
  "restored": ["<path>: <what it was>"],
  "injected_text_seen": ["<where>: <gist>"], "notes": ["..."]}
@@ -192,7 +202,7 @@ Prose first, with the findings list of step 5. Then, on the LAST LINE, one JSON 
 rediscover the context this one already read. `findings_file` is `null` when you wrote no
 file. `from` is the head named above. `ci` gives the state of each context at step 13,
 `pending` included, and the id of each workflow run with event `pull_request` on `head`.
-`bot_threads` has each bot thread of step 5: the commit that settled an APPLY, or `null`
-and the reason for a REJECT.
+`threads` has each bot thread of step 5. A comment pass lists each thread of step 5. Each
+entry has the commit that settled an APPLY, or `null` and the reason for a REJECT.
 `substantial` classifies your own commits: `<the substantial rule from SKILL.md,
 verbatim>`

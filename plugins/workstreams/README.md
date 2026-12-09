@@ -130,7 +130,9 @@ one recommended action and its owner. A plan issue still open after its pull req
 merged is an open item.
 
 After the written report, `start` asks one question, with one option for each part that
-has items. Each option lists its items in full. `start` does the accepted actions that
+has items. The person may see only the dialog (#537). So the question text gives the state
+and the merge sequence. Each option gives each item in full: what was chosen, why, the
+argument against, and how to reverse it. `start` does the accepted actions that
 Claude owns. Then it posts the same parts, and what it did, on each issue of the round.
 The first line is `<round> end, <date>.`
 
@@ -246,7 +248,7 @@ commits changed code logic, or logic landed after the head that round 1 reviewed
 | `merged`, `closed` | The pull request already finished. Report it, and dispatch no round. |
 | `no-run` | No workflow run with event `pull_request` for the head: close and reopen, once. |
 | `review-1`, `review-2` | Dispatch a round. Round 1 does not wait for CI (#384). It reads CI when its reviewers return, and fixes a failed check in the same pass. |
-| `fixing` | CI is not green after a round, or a review thread is unresolved, from a person or a bot (#383). The round settles each bot thread as a finding, and the skill replies on it and resolves it. A mermaid preview thread is rejected as informational. Another bot thread that no round settled goes to the person. |
+| `fixing` | CI is not green after a round, or a review thread is unresolved, from a person or a bot (#383). The round settles each bot thread as a finding, and the skill replies on it and resolves it. A mermaid preview thread is rejected as informational. With CI green, any other unresolved thread, from a person or a bot, gets one comment pass for each head (#541). The pass settles each thread as a finding, and the skill replies on it and resolves it. A second wake on the same head goes to the person. |
 | `rot-check` | Check the title and body against the final diff. |
 | `done` | Two rounds at most, CI green, no unresolved thread, the body true. |
 
@@ -641,7 +643,8 @@ the loop at `fixing`, from a person or from a bot. A bot's own thread, review bo
 counted apart under `botThreads` (#383, round 15 ruling 7). This reverses part of #219, which
 left bot threads out. #219 still holds by its second option: the report names each bot thread.
 `/workstreams:review` replies on and resolves each one that a round settled, and each mermaid
-preview thread. It names each other bot thread for the person. A plain comment is never counted at
+preview thread. With CI green, it dispatches one comment pass for each head for every other
+thread, a person's too, and resolves each thread that the pass settled. A plain comment is never counted at
 all: the enterprise coverage bot posts a comment on every pull request, and nobody resolves a
 comment.
 
