@@ -46,6 +46,9 @@ it('refreshes after a git or gh command, and after the sync of this plugin', () 
     'x | git apply',
     '(cd a && git pull)',
     'cd x && node "/p/scripts/gh.ts" sync',
+    'git pull && npm test',
+    'git push; echo done',
+    'cd a && git pull && ls',
   ]) {
     expect([command, changesCounts(commandsOf(command))]).toEqual([command, true])
   }
