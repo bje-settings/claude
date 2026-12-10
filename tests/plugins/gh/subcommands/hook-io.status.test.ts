@@ -719,6 +719,24 @@ it('shows the first line of a cause, with no fatal: at its start', async () => {
   )
 })
 
+it('drops a CR or spaces at the end of the first line of a cause', async () => {
+  for (const line of ['fatal: foo\\r', 'fatal: foo   ']) {
+    const rig = createRig()
+    const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
+    const PATH = wrappedGit(
+      rig,
+      'bin-fetch',
+      `  fetch*) printf '${line}\\nbar\\n' >&2; exit 128 ;;`,
+    )
+
+    const ran = await statusOf(rig, work, answering({ 'acme/widgets': side() }), {
+      env: { ...rig.sandbox.env, PATH },
+    })
+
+    expect(ran.stdout).toBe('gh: ⚠️ fetch failed: foo\n')
+  }
+})
+
 it('keeps a long cause whole', async () => {
   const rig = createRig()
   const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
