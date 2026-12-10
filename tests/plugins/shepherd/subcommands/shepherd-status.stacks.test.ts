@@ -97,6 +97,26 @@ const serve = (
   return { ...server, requiredReviews: async ({ branch }) => rules(branch) }
 }
 
+/** `gh`, where `viewPullRequest` fails with a gh error for `failing`. With
+ *  `once`, a second read of the same pull request fails too. */
+const readingEach = (
+  gh: GhClient,
+  options: { failing?: number; once?: boolean } = {},
+): GhClient => {
+  const read = new Set<number>()
+  return {
+    ...gh,
+    viewPullRequest: async (pull) => {
+      const again = read.has(pull.pullRequest)
+      read.add(pull.pullRequest)
+      if (pull.pullRequest === options.failing || (options.once === true && again)) {
+        throw ghFails('gh: HTTP 502')
+      }
+      return gh.viewPullRequest(pull)
+    },
+  }
+}
+
 /** Unresolved threads on #471 alone. */
 const threadsOn471 = (gh: GhClient): GhClient => ({
   ...gh,
@@ -301,14 +321,43 @@ it('leaves out a stack whose layer cannot be read, and never as not ready', asyn
   const labelled = layer(470, { labels: [{ name: 'ship' }] })
   const prs = [labelled, layer(471)]
 
-  const ran = await status(
-    serve(prs, { replies: { viewPullRequest: ghFails('gh: HTTP 502') } }),
-    'ship',
-  )
+  const ran = await status(readingEach(serve(prs), { failing: 471 }), 'ship')
 
   expect(ran.document.targets).toEqual([])
   expect(ran.document.not_ready).toEqual([])
   expect(ran.stderr).toBe('stack #472 is left out: #471 could not be read: gh: HTTP 502\n')
+})
+
+it('reads each open layer in full, once, even when the layer is marked for auto-merge', async () => {
+  // The listing is cheap (#552), so a layer is read in full with its stack.
+  // A layer of a stack that was read is no candidate, so it is not read a
+  // second time.
+  // A second read of a layer fails, and would show on stderr.
+  const prs = [layer(470, { autoMergeRequest: {} }), layer(471, { autoMergeRequest: {} })]
+
+  const ran = await status(readingEach(serve(prs), { once: true }))
+
+  expect(ran.stderr).toBe('')
+  expect(ran.document.targets).toEqual([TARGET])
+  expect(ran.document.not_ready).toEqual([])
+})
+
+it('puts an auto-merge layer whose stack was left out in not_ready when it cannot be read either', async () => {
+  // The layer read fails for the stack, and again as a candidate. The stack
+  // stays out of `not_ready` (ruling 7 on #552). The pull request does not
+  // vanish: a failed read never drops a target silently.
+  const prs = [layer(470, { autoMergeRequest: {} }), layer(471)]
+
+  const ran = await status(readingEach(serve(prs), { failing: 470 }))
+
+  expect(ran.document.targets).toEqual([])
+  expect(ran.document.not_ready).toEqual([
+    { number: 470, title: 'layer 470', author: 'brianespinosa', reasons: ['could not be read'] },
+  ])
+  expect(ran.stderr).toBe(
+    'stack #472 is left out: #470 could not be read: gh: HTTP 502\n' +
+      '#470 could not be read: gh: HTTP 502\n',
+  )
 })
 
 it('says when the stacks could not all be read, and keeps each stack it read', async () => {

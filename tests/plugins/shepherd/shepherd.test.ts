@@ -19,6 +19,7 @@ import { captureOutput } from '#harness/output.ts'
 import {
   approvalOf,
   autoMergeBases,
+  candidateNumbers,
   checkLink,
   checkName,
   checkProgress,
@@ -1023,6 +1024,38 @@ describe('autoMergeBases and threadReads', () => {
   })
 })
 
+describe('candidateNumbers', () => {
+  const stack = {
+    number: 9,
+    base: 'main',
+    layers: [
+      { number: 3, state: 'OPEN' as const },
+      { number: 4, state: 'MERGED' as const },
+    ],
+  }
+  const pulls = [
+    { number: 1, autoMergeRequest: {} },
+    { number: 2, autoMergeRequest: null },
+    { number: 3, autoMergeRequest: {} },
+    { number: 4, autoMergeRequest: {} },
+    { number: 5, autoMergeRequest: {}, isDraft: true },
+  ]
+
+  it('names each non-draft auto-merge pull request that is no open layer of a stack', () => {
+    const stacks = [{ stack, rows: new Map(), contexts: null }]
+
+    expect(candidateNumbers(pulls, stacks)).toEqual([1, 4])
+  })
+
+  it('names every auto-merge pull request when no stack was read', () => {
+    expect(candidateNumbers(pulls, [])).toEqual([1, 3, 4])
+  })
+
+  it('names none for a listing that is not a list', () => {
+    expect(candidateNumbers(null, [])).toEqual([])
+  })
+})
+
 /** The pull request targets of a document. These examples list no stack. */
 const pullTargets = (document: ReturnType<typeof statusDocument>): PullSummary[] =>
   document.targets as PullSummary[]
@@ -1325,6 +1358,46 @@ describe('stacks (#469)', () => {
     expect(layerReasons(red, 'missing', 'unresolved', ['vitest'], true)).toEqual([
       'is a draft',
       'required check vitest failed',
+    ])
+  })
+
+  it('puts a candidate that could not be read in not_ready, in order, with or without --all', () => {
+    const read = readable({
+      number: 1,
+      title: 'one',
+      autoMergeRequest: {},
+      createdAt: '2026-01-02',
+    })
+    const lost = {
+      number: 2,
+      title: 'two',
+      author: { login: 'octo' },
+      autoMergeRequest: {},
+      createdAt: '2026-01-01',
+    }
+
+    for (const all of [false, true]) {
+      const document = statusDocument([read], 'acme/widgets', 'main', 300, {
+        ...OPEN_DOOR,
+        all,
+        unread: [lost],
+      })
+
+      expect(pullTargets(document).map((target) => target.number)).toEqual([1])
+      expect(pullNotReady(document)).toEqual([
+        { number: 2, title: 'two', author: 'octo', reasons: ['could not be read'] },
+      ])
+    }
+  })
+
+  it('names a number, title and author that a listed row lacks as null', () => {
+    const document = statusDocument([], 'acme/widgets', 'main', 300, {
+      ...OPEN_DOOR,
+      unread: [{ autoMergeRequest: {} }],
+    })
+
+    expect(pullNotReady(document)).toEqual([
+      { number: null, title: null, author: null, reasons: ['could not be read'] },
     ])
   })
 

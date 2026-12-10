@@ -17,8 +17,10 @@ import {
   noPrs,
   type PullRequestRow,
   pr,
+  readCost,
   writePrs,
 } from '#harness/pulls.ts'
+import { PULL_REQUEST_FIELDS, PULL_REQUEST_LIST_FIELDS } from '#lib/gh.ts'
 
 const rollupOf = (row: PullRequestRow): PullRequestRow[] =>
   row.statusCheckRollup as PullRequestRow[]
@@ -513,4 +515,91 @@ it('is a GhClient the commands take, so the mock and the server are swappable', 
   const server = createGhServer({ replies: { viewRepository: { nameWithOwner: 'acme/widgets' } } })
 
   await expect(server.viewRepository()).resolves.toEqual(await mock.viewRepository())
+})
+
+// --- the cheap listing and the read cost (#552) -------------------------------
+
+const LISTED = PULL_REQUEST_LIST_FIELDS.split(',')
+const FULL = PULL_REQUEST_FIELDS.split(',')
+
+it('answers the listing with the listing fields only, whatever the set holds', async () => {
+  // A listing row that held `mergeStateStatus` would let a test pass with a
+  // field that `gh pr list` never answers with.
+  const gh = createGhServer({ prs: [depPr(1)] })
+
+  const rows = (await gh.listPullRequests({ state: 'open' })) as PullRequestRow[]
+
+  expect(Object.keys(rows[0] ?? {}).every((name) => LISTED.includes(name))).toBe(true)
+  expect(rows[0]).toHaveProperty('autoMergeRequest')
+  expect(rows[0]).not.toHaveProperty('mergeStateStatus')
+  expect(rows[0]).not.toHaveProperty('statusCheckRollup')
+})
+
+it('cuts a registered listing reply to the listing fields too, and leaves a non-row alone', async () => {
+  const gh = createGhServer({
+    replies: { listPullRequests: [{ number: 1, mergeStateStatus: 'CLEAN' }, 'odd'] },
+  })
+
+  await expect(gh.listPullRequests()).resolves.toEqual([{ number: 1 }, 'odd'])
+})
+
+it('answers a view with the full row', async () => {
+  const gh = createGhServer({ prs: [depPr(1)] })
+
+  await expect(gh.viewPullRequest({ pullRequest: 1 })).resolves.toHaveProperty(
+    'mergeStateStatus',
+    'CLEAN',
+  )
+})
+
+it('prices a read by its fields and its rows, with mergeStateStatus as the heavy field', () => {
+  expect(readCost(['number'], 1)).toBe(1)
+  expect(readCost(['number'], 30)).toBe(30)
+  expect(readCost(['mergeStateStatus'], 1)).toBeGreaterThan(readCost(['number'], 1))
+  expect(readCost(['statusCheckRollup'], 1)).toBeGreaterThan(readCost(['number'], 1))
+  expect(readCost(FULL, 30)).toBeGreaterThan(readCost(LISTED, 30))
+  expect(LISTED).not.toContain('mergeStateStatus')
+})
+
+it('orders the fields as the timings of #552 do', () => {
+  // On 30 pull requests: `number,mergeStateStatus` took 8 s, and
+  // `number,statusCheckRollup` 3 s. `reviewDecision` alone took about 1 s.
+  const heavy = readCost(['number', 'mergeStateStatus'], 30)
+  const checks = readCost(['number', 'statusCheckRollup'], 30)
+  const review = readCost(['number', 'reviewDecision'], 30)
+
+  expect(heavy).toBeGreaterThan(checks * 2)
+  expect(checks).toBeGreaterThan(review)
+})
+
+it('answers a read that costs exactly the limit', async () => {
+  const gh = createGhServer({ prs: [depPr(1)], readLimit: readCost(LISTED, 1) })
+
+  await expect(gh.listPullRequests({ state: 'open' })).resolves.toHaveLength(1)
+})
+
+it('fails a read over the limit with the 502 GitHub answers', async () => {
+  const prs = Array.from({ length: 30 }, (_, index) => depPr(index + 1))
+  // A full listing of 30 costs more than this. The cheap one, and a view of
+  // one full row, cost less.
+  const readLimit = readCost(FULL, 29)
+  expect(readCost(FULL, 30)).toBeGreaterThan(readLimit)
+  const gh = createGhServer({ prs, readLimit })
+
+  await expect(gh.listPullRequests({ state: 'open' })).resolves.toHaveLength(30)
+  await expect(gh.viewPullRequest({ pullRequest: 1 })).resolves.toMatchObject({ number: 1 })
+
+  const tight = createGhServer({ prs, readLimit: readCost(LISTED, 29) })
+  await expect(tight.listPullRequests({ state: 'open' })).rejects.toBeInstanceOf(GhError)
+  await expect(tight.listPullRequests({ state: 'open' })).rejects.toThrow('HTTP 502')
+  // A view asks for every field of one pull request, so a limit below that
+  // fails it too.
+  const narrow = createGhServer({ prs, readLimit: readCost(FULL, 1) - 1 })
+  await expect(narrow.viewPullRequest({ pullRequest: 1 })).rejects.toThrow('HTTP 502')
+})
+
+it('fails no read for its cost when no limit was set', async () => {
+  const gh = createGhServer({ prs: Array.from({ length: 200 }, (_, index) => depPr(index + 1)) })
+
+  await expect(gh.listPullRequests({ state: 'open' })).resolves.toHaveLength(200)
 })

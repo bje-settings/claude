@@ -109,7 +109,7 @@ const clientAnsweringEach = (replies: Reply[], options: { boundMs?: number } = {
 }
 
 describe('argv', () => {
-  it('asks gh pr list for the fields the shepherd reads, with no filters by default', async () => {
+  it('asks gh pr list for the cheap listing fields, with no filters by default', async () => {
     const { gh, calls } = clientAnswering({ stdout: '[]' })
     await gh.listPullRequests()
     expect(calls[0]?.command).toBe('gh')
@@ -117,9 +117,8 @@ describe('argv', () => {
       'pr',
       'list',
       '--json',
-      'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,' +
-        'headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,' +
-        'reviews,headRefName,isCrossRepository,updatedAt',
+      'number,title,author,isDraft,labels,autoMergeRequest,baseRefName,headRefName,' +
+        'isCrossRepository,createdAt,state',
     ])
   })
 
@@ -143,9 +142,8 @@ describe('argv', () => {
       '--limit',
       '100',
       '--json',
-      'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,' +
-        'headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,' +
-        'reviews,headRefName,isCrossRepository,updatedAt',
+      'number,title,author,isDraft,labels,autoMergeRequest,baseRefName,headRefName,' +
+        'isCrossRepository,createdAt,state',
     ])
   })
 
@@ -323,8 +321,10 @@ describe('argv', () => {
 
     const fields =
       'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,reviews,headRefName,isCrossRepository,updatedAt'
+    const listFields =
+      'number,title,author,isDraft,labels,autoMergeRequest,baseRefName,headRefName,isCrossRepository,createdAt,state'
     expect(rows.calls.map((call) => call.args)).toEqual([
-      ['pr', 'list', '--repo', 'acme/widgets', '--json', fields],
+      ['pr', 'list', '--repo', 'acme/widgets', '--json', listFields],
       [
         'pr',
         'list',

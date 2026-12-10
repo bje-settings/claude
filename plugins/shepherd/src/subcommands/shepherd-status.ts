@@ -18,6 +18,7 @@ import { GhError, type RequiredReviews } from '../lib/gh.ts'
 import { toplevel } from '../lib/git.ts'
 import {
   autoMergeBases,
+  candidateNumbers,
   ciSeconds,
   directoryRefusal,
   isTruthy,
@@ -73,9 +74,12 @@ Prints one JSON document and changes nothing:
                    open layers, bottom first. With a label, a stack counts
                    when one of its open layers carries it
   not_ready        the pull requests left out, as {number, title, author,
-                   reasons}. Each reason is "needs an approval" or "has
-                   unresolved review threads". Empty with --all. Then each
-                   stack left out, as {stack, base, layers, failing}.
+                   reasons}. Each reason is "needs an approval", "has
+                   unresolved review threads", or "could not be read". gh
+                   could not read the last one in full. stderr names it,
+                   and --all keeps it here. With --all, no other pull
+                   request is here. Then each stack left out, as {stack,
+                   base, layers, failing}.
                    \`failing\` lists each layer that is not ready, as
                    {number, reasons}
   queue            one entry per base the targets use, by base, as
@@ -186,11 +190,11 @@ const numberOf = (row: unknown): number => Number((row as Record<string, unknown
  * Each stack in scope, with the row of each open layer and the required
  * checks of its base (#469).
  *
- * A layer that the listing did not hold, because a label narrowed it, is
- * read by itself. A stack with a layer that could not be read is left out,
- * and stderr says why. So is a stack the listing could not read: a failed
- * read never decides a verdict. With a label, a stack is in scope when one
- * of its open layers carries it.
+ * Each open layer is read in full by itself, because a listed row is cheap
+ * (#552). A stack with a layer that could not be read is left out, and
+ * stderr says why. So is a stack the listing could not read: a failed read
+ * never decides a verdict. With a label, a stack is in scope when one of its
+ * open layers carries it.
  */
 const readStacks = async (
   gh: ReturnType<ShepherdContext['createGh']>,
@@ -208,7 +212,7 @@ const readStacks = async (
   for (const stack of answer.rows) {
     const open = openLayers(stack)
     if (labelled && !open.some((number) => listed.has(number))) continue
-    const rows = await layerRows(gh, listed, stack.number, open, err)
+    const rows = await layerRows(gh, stack.number, open, err)
     if (rows === null) continue
     if (!contexts.has(stack.base)) {
       contexts.set(stack.base, await readRequiredContexts(gh, stack.base, err))
@@ -218,40 +222,63 @@ const readStacks = async (
   return reads
 }
 
-/** The row of each open layer, from the listing or read by itself, or
- *  `null` when one could not be read. */
+/** The full row of each open layer, or `null` when one could not be read. */
 const layerRows = async (
   gh: ReturnType<ShepherdContext['createGh']>,
-  listed: ReadonlyMap<number, unknown>,
   stack: number,
   open: readonly number[],
   err: ShepherdContext['output']['err'],
 ): Promise<Map<number, unknown> | null> => {
   const rows = new Map<number, unknown>()
   for (const number of open) {
-    const row = listed.has(number) ? listed.get(number) : await readLayer(gh, number, stack, err)
+    const row = await readPull(gh, number, err, `stack #${stack} is left out: `)
     if (row === null) return null
     rows.set(number, row)
   }
   return rows
 }
 
-/** One layer the listing did not hold, or `null` when gh could not read
- *  it. stderr then names the stack it leaves out. */
-const readLayer = async (
+/** The full row of one pull request, or `null` when gh could not read it.
+ *  stderr then names the pull request, after `consequence`. A read asks for
+ *  one pull request. So GitHub works out `mergeStateStatus` for one at a
+ *  time (#552). */
+const readPull = async (
   gh: ReturnType<ShepherdContext['createGh']>,
   number: number,
-  stack: number,
   err: ShepherdContext['output']['err'],
+  consequence: string,
 ): Promise<unknown> => {
   try {
     return await gh.viewPullRequest({ pullRequest: number })
   } catch (error) {
-    err.write(
-      `stack #${stack} is left out: #${number} could not be read: ${ghRefusal(error).detail}\n`,
-    )
+    err.write(`${consequence}#${number} could not be read: ${ghRefusal(error).detail}\n`)
     return null
   }
+}
+
+/**
+ * The listed rows, with each candidate in full, and the listed row of each
+ * candidate that could not be read. A candidate is read one at a time, so
+ * no request asks for `mergeStateStatus` on more than one pull request.
+ */
+const readCandidates = async (
+  gh: ReturnType<ShepherdContext['createGh']>,
+  pulls: readonly unknown[],
+  stacks: readonly StackRead[],
+  err: ShepherdContext['output']['err'],
+): Promise<{ rows: unknown[]; unread: unknown[] }> => {
+  const full = new Map<number, unknown>()
+  for (const number of candidateNumbers(pulls, stacks)) {
+    full.set(number, await readPull(gh, number, err, ''))
+  }
+  const rows: unknown[] = []
+  const unread: unknown[] = []
+  for (const row of pulls) {
+    const read = full.get(numberOf(row))
+    if (read === null) unread.push(row)
+    else rows.push(read ?? row)
+  }
+  return { rows, unread }
 }
 
 /** The command, with everything it did not expect still to be caught. */
@@ -299,12 +326,12 @@ const status = async (argv: readonly string[], context: ShepherdContext): Promis
   }
 
   const gh = context.createGh({ cwd: target, repository: resolved.repo })
-  let pulls: unknown[]
+  let listed: unknown[]
   try {
     // The label is left out of the query when none is given. `lib/gh.ts`
     // already drops an absent filter, and the caller (the skill) sends at
     // most one label.
-    pulls = await gh.listPullRequests(
+    listed = await gh.listPullRequests(
       second === undefined
         ? { state: 'open', limit: PR_LIMIT }
         : { state: 'open', label: second, limit: PR_LIMIT },
@@ -321,7 +348,7 @@ const status = async (argv: readonly string[], context: ShepherdContext): Promis
   // A saturated window is a window, not an answer. A repository with more
   // open pull requests than the limit would silently drop the oldest
   // rows. This refuses instead, and names the fix.
-  if (pulls.length >= PR_LIMIT) {
+  if (listed.length >= PR_LIMIT) {
     return refuse(
       `more than ${PR_LIMIT} open pull requests for ${resolved.repo}; use a label to narrow ` +
         'the window',
@@ -346,6 +373,15 @@ const status = async (argv: readonly string[], context: ShepherdContext): Promis
     if (!(error instanceof GhError)) throw error
   }
 
+  // The stacks come first: a layer of a stack that was read is no candidate
+  // (#469). A layer of a stack that was left out is a candidate, as it was a
+  // target before, so it is read again.
+  const stacks = await readStacks(gh, listed, second !== undefined, output.err)
+  // The listing is cheap (#552). Each candidate is read in full, one at a
+  // time. One that cannot be read is no target and no verdict: it goes to
+  // `not_ready`, and stderr names it.
+  const { rows: pulls, unread } = await readCandidates(gh, listed, stacks, output.err)
+
   // One read of the review rules for each base, then one read of the
   // threads for each pull request whose base asks for resolved threads
   // (#465). A read that fails is not a failure of the command. Its pull
@@ -360,9 +396,8 @@ const status = async (argv: readonly string[], context: ShepherdContext): Promis
     threads.set(number, await readUnresolvedThreads(gh, number, output.err))
   }
 
-  // The stacks, with the rules of each stack base, and the threads of each
-  // layer when those rules ask for them (#469).
-  const stacks = await readStacks(gh, pulls, second !== undefined, output.err)
+  // The rules of each stack base, and the threads of each layer when those
+  // rules ask for them (#469).
   for (const read of stacks) {
     const base = read.stack.base
     if (!rules.has(base)) rules.set(base, await readReviewRules(gh, base, output.err))
@@ -379,6 +414,7 @@ const status = async (argv: readonly string[], context: ShepherdContext): Promis
     threads,
     all,
     stacks,
+    unread,
   })
 
   // The merge queue of each base the targets use, then the changed files

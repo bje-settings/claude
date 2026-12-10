@@ -784,7 +784,12 @@ export const ciSeconds = (runs: unknown): number => {
 /** Why `shepherd-status` leaves a pull request out (ruling 10 on #465). */
 export const NEEDS_APPROVAL = 'needs an approval'
 export const UNRESOLVED_THREADS = 'has unresolved review threads'
-export type NotReadyReason = typeof NEEDS_APPROVAL | typeof UNRESOLVED_THREADS
+/** A failed read says nothing about review, so `--all` does not hide it (#552). */
+export const COULD_NOT_BE_READ = 'could not be read'
+export type NotReadyReason =
+  | typeof NEEDS_APPROVAL
+  | typeof UNRESOLVED_THREADS
+  | typeof COULD_NOT_BE_READ
 
 /** Why a layer of a stack is not ready (#469). */
 export const IS_DRAFT = 'is a draft'
@@ -934,6 +939,24 @@ const autoMergeRows = (pulls: unknown): unknown[] =>
     (pull) => !isTruthy(field(pull, 'isDraft')) && hasAutoMerge(pull),
   )
 
+/** The open layers of the stacks that were read. */
+const layerNumbers = (stacks: readonly StackRead[]): Set<number> =>
+  new Set(stacks.flatMap((read) => openLayers(read.stack)))
+
+/**
+ * The number of each pull request that `shepherd-status` reads in full:
+ * non-draft, auto-merge on, and not an open layer of a stack that was read.
+ * The listing asks for open pull requests only. A listed row is too cheap to
+ * decide on, so the command reads these one at a time (#552). A layer of a
+ * stack that was left out is a candidate, as it was a target before (#469).
+ */
+export const candidateNumbers = (pulls: unknown, stacks: readonly StackRead[]): number[] => {
+  const layers = layerNumbers(stacks)
+  return autoMergeRows(pulls)
+    .map((pull) => Number(field(pull, 'number')))
+    .filter((number) => !layers.has(number))
+}
+
 /** Each base of the auto-merge pull requests, once. `shepherd-status`
  *  reads the review rules of each one (#465). A row with no base is not
  *  a branch to ask about. */
@@ -966,6 +989,9 @@ export interface StatusOptions {
   readonly all: boolean
   /** The stacks that were read. Left out, there are none. */
   readonly stacks?: readonly StackRead[]
+  /** The listed rows of the candidates that could not be read in full.
+   *  Each one goes to `not_ready`, with or without `--all`. */
+  readonly unread?: readonly unknown[]
 }
 
 /**
@@ -981,6 +1007,9 @@ export interface StatusOptions {
  * `not_ready`, in the same order, with each reason, so the report can name
  * it (#465).
  *
+ * `pulls` holds the full row of each candidate. Each row in `unread` goes to
+ * `not_ready` as "could not be read", also with `--all` (#552).
+ *
  * Each stack comes after the pull requests, as one target, in the order it
  * was read (#469). A layer of a stack is never a pull request target too.
  * The loop takes the pull requests first: one stack merge moves the base
@@ -994,14 +1023,27 @@ export const statusDocument = (
   options: StatusOptions,
 ): StatusDocument => {
   const stacks = options.stacks ?? []
-  const layers = new Set(stacks.flatMap((read) => openLayers(read.stack)))
-  const rows = autoMergeRows(pulls).filter((pull) => !layers.has(Number(field(pull, 'number'))))
+  const layers = layerNumbers(stacks)
+  const unread = options.unread ?? []
+  const rows = [...autoMergeRows(pulls), ...unread].filter(
+    (pull) => !layers.has(Number(field(pull, 'number'))),
+  )
   // Stable in Python and in JavaScript. Two pull requests with the same key
-  // keep the order gh listed them in.
+  // keep the order gh listed them in. A listed row holds the label and the
+  // date, so an unread one sorts as it would have.
   rows.sort((left, right) => rank(left) - rank(right) || byText(createdAt(left), createdAt(right)))
   const targets: (PullSummary | StackTarget)[] = []
   const notReady: (NotReady | StackNotReady)[] = []
   for (const pull of rows) {
+    if (unread.includes(pull)) {
+      notReady.push({
+        number: answered(field(pull, 'number')),
+        title: answered(field(pull, 'title')),
+        author: answered(field(field(pull, 'author'), 'login')),
+        reasons: [COULD_NOT_BE_READ],
+      })
+      continue
+    }
     const shaped = summary(
       pull,
       options.rules.get(baseOf(pull)) ?? null,

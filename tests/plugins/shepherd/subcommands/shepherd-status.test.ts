@@ -27,8 +27,15 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { type GhClient, type GhResults, ghFails } from '#harness/gh.ts'
 import { createGitFixtures } from '#harness/git.ts'
-import { createGhServer, depPr, type GhServerOptions, type PullRequestRow } from '#harness/pulls.ts'
+import {
+  createGhServer,
+  depPr,
+  type GhServerOptions,
+  type PullRequestRow,
+  readCost,
+} from '#harness/pulls.ts'
 import { createSandbox, type Sandbox } from '#harness/sandbox.ts'
+import { PULL_REQUEST_FIELDS, PULL_REQUEST_LIST_FIELDS } from '#shepherd/lib/gh.ts'
 import { createOutput, type OutputStream } from '#shepherd/lib/streams.ts'
 import type { ShepherdContext } from '#shepherd/shepherd.ts'
 import { HELP, runShepherdStatus } from '#shepherd/subcommands/shepherd-status.ts'
@@ -1208,4 +1215,134 @@ it('reads no queue for a base that only a pull request left out uses', async () 
   const document = JSON.parse(result.stdout)
   expect(document.queue).toEqual({})
   expect(document.not_ready).toHaveLength(1)
+})
+
+// --- the split read (#552) -----------------------------------------------------
+
+const FULL_FIELDS = PULL_REQUEST_FIELDS.split(',')
+
+/** 30 open pull requests, with auto-merge on for 7 of them. Pull request 6
+ *  is the second of the seven. */
+const THIRTY = Array.from({ length: 30 }, (_unused, index) =>
+  depPr(index + 1, { auto: (index + 1) % 3 === 0 && index < 21 }),
+)
+const SEVEN = [3, 6, 9, 12, 15, 18, 21]
+
+/** A run over `prs`, where a read costs what its fields and rows say. A
+ *  read over `readLimit` fails with a 502. `fails` holds the numbers whose
+ *  read throws `failure`. */
+const splitOf = (
+  argv: readonly string[],
+  prs: PullRequestRow[],
+  options: { readLimit?: number; fails?: readonly number[]; failure?: Error } = {},
+) => {
+  const server = createGhServer({
+    prs,
+    ...(options.readLimit === undefined ? {} : { readLimit: options.readLimit }),
+    replies: {
+      viewRepository: REPOSITORY,
+      listRuns: [],
+      mergeQueue: NO_QUEUE,
+      requiredReviews: rules(0),
+    },
+  })
+  const gh: GhClient = {
+    ...server,
+    viewPullRequest: async (pull) => {
+      if (options.fails?.includes(pull.pullRequest)) {
+        throw options.failure ?? ghFails('gh: HTTP 502')
+      }
+      return server.viewPullRequest(pull)
+    },
+  }
+  return drive((_sandbox, repo) => ({ argv: [repo, ...argv], gh }))
+}
+
+// A listing of all 30 with every field costs more than this. The split read
+// costs less on each request.
+const LIMIT = readCost(FULL_FIELDS, 29)
+
+it('succeeds on 30 open pull requests where a full-field listing of them would fail', async () => {
+  expect(readCost(FULL_FIELDS, THIRTY.length)).toBeGreaterThan(LIMIT)
+
+  // A read of a pull request that is no candidate fails. A run that read one
+  // would put it in `not_ready`, and name it on stderr.
+  const others = THIRTY.map((row) => row.number as number).filter((n) => !SEVEN.includes(n))
+
+  const result = await splitOf([], THIRTY, { readLimit: LIMIT, fails: others })
+
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual(SEVEN)
+  expect(document.not_ready).toEqual([])
+})
+
+it('asks for mergeStateStatus on one pull request at most in each request', async () => {
+  // Under this limit, a full read of two pull requests fails with a 502, and
+  // so does a listing that asks for `mergeStateStatus`. The cheap listing of
+  // four, and one full row, do not. On 30 rows no limit does both, so this
+  // run has four.
+  const four = [1, 2, 3, 4].map((number) => depPr(number, { auto: number % 2 === 0 }))
+  const listed = PULL_REQUEST_LIST_FIELDS.split(',')
+  const limit = readCost(FULL_FIELDS, 2) - 1
+  expect(readCost(listed, four.length)).toBeLessThanOrEqual(limit)
+  expect(readCost(FULL_FIELDS, 1)).toBeLessThanOrEqual(limit)
+  expect(readCost([...listed, 'mergeStateStatus'], four.length)).toBeGreaterThan(limit)
+
+  const result = await splitOf([], four, { readLimit: limit })
+
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual([2, 4])
+  expect(document.not_ready).toEqual([])
+})
+
+it.each([[[]], [['--all']]])(
+  'puts a candidate that cannot be read in not_ready, and exits 0, with argv %j',
+  async (argv) => {
+    const result = await splitOf(argv, THIRTY, { fails: [6] })
+
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe('#6 could not be read: gh: HTTP 502\n')
+    const document = JSON.parse(result.stdout)
+    expect(numbers(document.targets)).toEqual(SEVEN.filter((number) => number !== 6))
+    expect(document.not_ready).toEqual([
+      {
+        number: 6,
+        title: 'build(deps): bump dep-6',
+        author: 'app/dependabot',
+        reasons: ['could not be read'],
+      },
+    ])
+  },
+)
+
+it('exits 3 for a read that fails with anything but a gh failure', async () => {
+  const result = await splitOf([], THIRTY, { fails: [6], failure: new Error('boom') })
+
+  expect(result.status).toBe(3)
+  expect(result.stdout).toBe('')
+  expect(result.stderr).toBe('shepherd.ts shepherd-status: internal error: Error: boom\n')
+})
+
+it('reads only the candidates that carry the label, on a label run', async () => {
+  // #1 carries the label with no auto-merge, and #2 is a draft with it. A
+  // read of either, or of a pull request without the label, fails.
+  const other = THIRTY.map((row) => {
+    const number = row.number as number
+    if (number === 2) return depPr(2, { draft: true })
+    if (number === 1 || SEVEN.slice(0, 3).includes(number)) return row
+    return { ...row, labels: [{ name: 'other' }] }
+  })
+  const fails = other.map((row) => row.number as number).filter((n) => ![3, 6, 9].includes(n))
+
+  const result = await splitOf(['dependencies'], other, { fails })
+
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual([3, 6, 9])
+  expect(document.not_ready).toEqual([])
 })
