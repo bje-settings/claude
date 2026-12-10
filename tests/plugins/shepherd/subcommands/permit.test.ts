@@ -38,6 +38,7 @@ it('allows a shepherd-stack call, a queue call and a trimmed command', () => {
     permitted(payload(`${SCRIPT} shepherd-pr /work/repo 4 queue-wait 2026-12-09T10:00:00Z`), ROOT),
   ).toBe(allowance())
   expect(permitted(payload(`  ${SCRIPT} shepherd-pr /work/repo 4 state\n`), ROOT)).toBe(allowance())
+  expect(permitted(payload(`${SCRIPT} shepherd-pr /work/repo 4 state \n `), ROOT)).toBe(allowance())
 })
 
 it('allows a quoted repository path that holds a space', () => {
@@ -65,6 +66,19 @@ it('allows each character of a bare word, and an empty quoted word', () => {
   expect(permitted(payload(`${SCRIPT} shepherd-pr "" 1 state`), ROOT)).toBe(allowance())
 })
 
+it('allows each character of a quoted word, and two quoted words', () => {
+  for (const word of ['a_b', 'a.b', 'a:b', 'a@b', 'a%b', 'a+b', 'a=b', 'a,b', 'a/b', 'a-b']) {
+    expect({
+      word,
+      got: permitted(payload(`${SCRIPT} shepherd-pr "${word} x" 1 state`), ROOT),
+    }).toEqual({
+      word,
+      got: allowance(),
+    })
+  }
+  expect(permitted(payload(`${SCRIPT} shepherd-pr "a" "b" state`), ROOT)).toBe(allowance())
+})
+
 it('is silent for a session that starts with --agent, which has no agent_id', () => {
   const command = `${SCRIPT} shepherd-pr /work/repo 401 rebase`
   const noId = JSON.stringify({
@@ -77,13 +91,25 @@ it('is silent for a session that starts with --agent, which has no agent_id', ()
   expect(permitted(payload(command, { agent_id: 7 }), ROOT)).toBeNull()
 })
 
-it('is silent for whitespace at the ends that the shell keeps in a word', () => {
+it('is silent for a call that asks to run outside the sandbox', () => {
+  const command = `${SCRIPT} shepherd-pr /work/repo 401 rebase`
+  const call = (sandbox: unknown) =>
+    payload(command, { tool_input: { command, dangerouslyDisableSandbox: sandbox } })
+  expect(permitted(call(true), ROOT)).toBeNull()
+  expect(permitted(call('true'), ROOT)).toBeNull()
+  expect(permitted(call(false), ROOT)).toBe(allowance())
+})
+
+it('is silent for whitespace at the ends that the hook does not remove', () => {
   for (const command of [
     ` ${SCRIPT} shepherd-pr /r 1 state`,
     `﻿${SCRIPT} shepherd-pr /r 1 state`,
     `\f${SCRIPT} shepherd-pr /r 1 state`,
     ` ${SCRIPT} shepherd-pr /r 1 state`,
+    `\t${SCRIPT} shepherd-pr /r 1 state`,
+    `\n${SCRIPT} shepherd-pr /r 1 state`,
     `${SCRIPT} shepherd-pr /r 1 state\r`,
+    `${SCRIPT} shepherd-pr /r 1 state\t`,
     `${SCRIPT} shepherd-pr /r 1 state `,
   ]) {
     expect({ command, got: permitted(payload(command), ROOT) }).toEqual({ command, got: null })
@@ -101,19 +127,33 @@ it('writes an allow document that names shepherd and the action', () => {
   expect(REASON).toBe("shepherd: the shepherd-prs agent's own shepherd.ts call")
 })
 
-it('allows a root with a space, since the command quotes it', () => {
-  const root = '/Users/some one/cache/shepherd'
-  expect(
-    permitted(payload(`node "${root}/scripts/shepherd.ts" shepherd-pr /r 1 state`), root),
-  ).toBe(allowance())
+it('allows a root with a space, or any character of the safe list', () => {
+  for (const root of ['/Users/some one/cache/shepherd', '/Users/jane-doe_1/@a/b%c+d=e,f:g']) {
+    expect({
+      root,
+      got: permitted(payload(`node "${root}/scripts/shepherd.ts" shepherd-pr /r 1 state`), root),
+    }).toEqual({ root, got: allowance() })
+  }
 })
 
 it('is silent for the main conversation and for other agents', () => {
   const command = `${SCRIPT} shepherd-pr /work/repo 401 rebase`
   const main = JSON.stringify({ tool_name: 'Bash', tool_input: { command } })
   expect(permitted(main, ROOT)).toBeNull()
-  for (const agent of ['workstreams:stream', 'general-purpose', 'shepherd-prs', 'shepherd:merge']) {
-    expect(permitted(payload(command, { agent_type: agent }), ROOT)).toBeNull()
+  for (const agent of [
+    'workstreams:stream',
+    'general-purpose',
+    'shepherd-prs',
+    'shepherd:merge',
+    'shepherd:shepherd-prs-x',
+    'other:shepherd:shepherd-prs',
+    'Shepherd:Shepherd-Prs',
+    'shepherd:shepherd-prs ',
+  ]) {
+    expect({ agent, got: permitted(payload(command, { agent_type: agent }), ROOT) }).toEqual({
+      agent,
+      got: null,
+    })
   }
   expect(permitted(payload(command, { agent_type: 7 }), ROOT)).toBeNull()
 })
@@ -132,7 +172,18 @@ it('is silent for a different script, and for the right script under another roo
   expect(permitted(payload(`${SCRIPT}x shepherd-pr /r 1 state`), ROOT)).toBeNull()
   expect(permitted(payload(`${SCRIPT}`), ROOT)).toBeNull()
   expect(permitted(payload(`${SCRIPT}   `), ROOT)).toBeNull()
+  expect(permitted(payload(`${SCRIPT}  shepherd-pr /r 1 state`), ROOT)).toBeNull()
   expect(permitted(payload(`echo hi; ${SCRIPT} shepherd-pr /r 1 state`), ROOT)).toBeNull()
+})
+
+it('is silent for a variable or any other text before node', () => {
+  expect(
+    permitted(payload(`SHEPHERD_CI_SECONDS=900 ${SCRIPT} shepherd-pr /r 1 wait`), ROOT),
+  ).toBeNull()
+  // A plain word as long as the prefix itself. A check that finds the prefix
+  // anywhere in the command would then read the right arguments after it.
+  const before = `${'x'.repeat(`${SCRIPT} `.length - 1)} `
+  expect(permitted(payload(`${before}${SCRIPT} shepherd-pr /r 1 state`), ROOT)).toBeNull()
 })
 
 it('is silent for a chained, substituted, redirected or expanded command', () => {
@@ -169,7 +220,26 @@ it('is silent for a chained, substituted, redirected or expanded command', () =>
     'shepherd-pr /r\\x 1 state',
     'shepherd-pr /r 1 state #x',
     'shepherd-pr "/r"x" 1 state',
+    'shepherd-pr "a""b" 1 state',
+    'shepherd-pr /r/{a 1 state',
+    'shepherd-pr /r/[a 1 state',
+    'shepherd-pr /r/(a 1 state',
+    'shepherd-pr /r} 1 state',
+    'shepherd-pr /r] 1 state',
+    'shepherd-pr /r) 1 state',
+    'shepherd-pr /r^ 1 state',
+    'shepherd-pr /r/é 1 state',
   ]) {
+    expect({ tail, got: permitted(payload(`${SCRIPT} ${tail}`), ROOT) }).toEqual({
+      tail,
+      got: null,
+    })
+  }
+})
+
+it('is silent for any other character inside a quoted word', () => {
+  for (const c of "!*~;\n\t\r()&|<>{}#'?[]^ ") {
+    const tail = `shepherd-pr "/r${c}x" 1 state`
     expect({ tail, got: permitted(payload(`${SCRIPT} ${tail}`), ROOT) }).toEqual({
       tail,
       got: null,
@@ -179,8 +249,12 @@ it('is silent for a chained, substituted, redirected or expanded command', () =>
 
 it('is silent for a tool that is not Bash', () => {
   const command = `${SCRIPT} shepherd-pr /r 1 state`
-  expect(permitted(payload(command, { tool_name: 'Write' }), ROOT)).toBeNull()
-  expect(permitted(payload(command, { tool_name: 'PowerShell' }), ROOT)).toBeNull()
+  for (const tool of ['Write', 'PowerShell', 'bash', 'BashOutput', undefined]) {
+    expect({ tool, got: permitted(payload(command, { tool_name: tool }), ROOT) }).toEqual({
+      tool,
+      got: null,
+    })
+  }
 })
 
 it('is silent for a payload that is not a clear match', () => {
@@ -205,6 +279,12 @@ it('is silent when the plugin root is missing, empty, relative or unsafe', () =>
   const unsafe = '/x" ; evil ; echo "'
   expect(permitted(payload(`node "${unsafe}/scripts/shepherd.ts" a`), unsafe)).toBeNull()
   expect(permitted(payload('node "/$HOME/scripts/shepherd.ts" a'), '/$HOME')).toBeNull()
+  for (const root of ['/r\\x', '/r\nx', '/r*', '/x"y', '/ré']) {
+    expect({
+      root,
+      got: permitted(payload(`node "${root}/scripts/shepherd.ts" a`), root),
+    }).toEqual({ root, got: null })
+  }
 })
 
 it('writes the allow on one line, and nothing else, through runPermit', async () => {

@@ -14,22 +14,28 @@
 // rules and the classifier, as before. The deny and ask rules of the person
 // still apply to an `allow` (hooks.md, "PreToolUse decision control").
 //
-// An `allow` needs all four:
+// An `allow` needs all five:
 // 1. the tool is `Bash`. The matcher in `hooks.json` also names
 //    `PowerShell`, because the `claude/hooks-matcher-bash-without-powershell`
 //    lint rule asks for both. A PowerShell call gets silence here;
-// 2. `agent_type` is `shepherd:shepherd-prs`, and `agent_id` is a string
+// 2. the call does not ask to run outside the sandbox. An `allow` can skip
+//    the prompt for that request (permission-modes.md, "Actions no mode
+//    auto-approves", lists it only for one setting). So
+//    `dangerouslyDisableSandbox` must be absent or `false`;
+// 3. `agent_type` is `shepherd:shepherd-prs`, and `agent_id` is a string
 //    that is not empty. A session that starts with `--agent` has an
 //    `agent_type` and no `agent_id` (hooks.md, "Common input fields"). So
 //    only the subagent gets the `allow`, as in the workstreams guard;
-// 3. the command starts with `node "<root>/scripts/shepherd.ts" `, where
+// 4. the command starts with `node "<root>/scripts/shepherd.ts" `, where
 //    `<root>` is `CLAUDE_PLUGIN_ROOT` of this hook. Before this check, the
 //    hook removes spaces at the start, and spaces and newlines at the end.
-//    It removes no other character, because the shell keeps them in a word;
-// 4. the rest is a list of plain words or quoted words, split by single
+//    It removes no other character, because the shell keeps them in a word.
+//    A variable before `node`, such as `SHEPHERD_CI_SECONDS=900 node ...`,
+//    gets silence;
+// 5. the rest is a list of plain words or quoted words, split by single
 //    spaces. It is an allow-list of characters, not a list of operators to
 //    refuse, so a shell feature that nobody thought of is refused too. A
-//    word has letters, digits and `_ . : @ % + = , / -`. A quoted word has
+//    word has ASCII letters, digits and `_ . : @ % + = , / -`. A quoted word has
 //    the same characters and spaces, inside double quotes: a repository path
 //    with a space is such a word. No quoted word has a quote, a backslash,
 //    `$` or a backtick. Glob characters, `~` and `!` are outside both lists.
@@ -91,7 +97,10 @@ export const permitted = (payload: string, root: string | undefined): string | n
   if (typeof call.agent_id !== 'string' || call.agent_id === '') return null
   const input = call.tool_input
   if (typeof input !== 'object' || input === null) return null
-  const command = text((input as Record<string, unknown>).command)
+  const fields = input as Record<string, unknown>
+  const sandbox = fields.dangerouslyDisableSandbox
+  if (sandbox !== undefined && sandbox !== false) return null
+  const command = text(fields.command)
   if (command === null) return null
   const start = `node "${root}/scripts/shepherd.ts" `
   const trimmed = command.replace(/^ +|[ \n]+$/g, '')
