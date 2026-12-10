@@ -327,7 +327,9 @@ then skips its classifier. The hook allows a call only when all of these are tru
 - `agent_type` is `shepherd:shepherd-prs`, and the call has an `agent_id`. A session that starts
   with `--agent` has no `agent_id`, so it does not match;
 - the command starts with `node "<plugin root>/scripts/shepherd.ts" `, where the plugin root is
-  the root of this plugin. A variable before `node`, or a chained command, does not match;
+  the root of this plugin. One variable can come before `node`: `SHEPHERD_CI_SECONDS=`, one or
+  more ASCII digits, and one space. Any other text before `node`, or a chained command, does not
+  match;
 - the rest holds only words, split by single spaces. A word has ASCII letters, digits and
   `_ . : @ % + = , / -`. A word in double quotes can also hold spaces, such as a repository path.
   The hook removes spaces at the start, and spaces and newlines at the end. Any other character

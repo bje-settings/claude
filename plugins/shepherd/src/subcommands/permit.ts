@@ -30,8 +30,10 @@
 //    `<root>` is `CLAUDE_PLUGIN_ROOT` of this hook. Before this check, the
 //    hook removes spaces at the start, and spaces and newlines at the end.
 //    It removes no other character, because the shell keeps them in a word.
-//    A variable before `node`, such as `SHEPHERD_CI_SECONDS=900 node ...`,
-//    gets silence;
+//    One variable can come before `node`: `SHEPHERD_CI_SECONDS=`, one or
+//    more ASCII digits, and one space. Each call runs in a new shell, so
+//    `wait` and `settle` send it this way (ruling 9 on #487). Any other
+//    text before `node` gets silence;
 // 5. the rest is a list of plain words or quoted words, split by single
 //    spaces. It is an allow-list of characters, not a list of operators to
 //    refuse, so a shell feature that nobody thought of is refused too. A
@@ -62,6 +64,10 @@ const QUOTED = '"[A-Za-z0-9_.:@%+=,/ -]*"'
 
 /** The whole argument list: one or more words, split by single spaces. */
 const ARGUMENTS = new RegExp(`^(?:${WORD}|${QUOTED})(?: (?:${WORD}|${QUOTED}))*$`)
+
+/** The one variable that can come before `node`: the agent's CI time, in
+ *  ASCII digits, then one space (ruling 9 on #487). */
+const CI_SECONDS = /^SHEPHERD_CI_SECONDS=[0-9]+ /
 
 /** The root is a path that this hook can write inside double quotes. */
 const SAFE_ROOT = /^\/[A-Za-z0-9_.:@%+=,/ -]*$/
@@ -104,8 +110,10 @@ export const permitted = (payload: string, root: string | undefined): string | n
   if (command === null) return null
   const start = `node "${root}/scripts/shepherd.ts" `
   const trimmed = command.replace(/^ +|[ \n]+$/g, '')
-  if (!trimmed.startsWith(start)) return null
-  return ARGUMENTS.test(trimmed.slice(start.length)) ? allowance() : null
+  const variable = CI_SECONDS.exec(trimmed)
+  const rest = variable === null ? trimmed : trimmed.slice(variable[0].length)
+  if (!rest.startsWith(start)) return null
+  return ARGUMENTS.test(rest.slice(start.length)) ? allowance() : null
 }
 
 /** The edges this command reads. */

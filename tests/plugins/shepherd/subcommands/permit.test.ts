@@ -177,14 +177,61 @@ it('is silent for a different script, and for the right script under another roo
   expect(permitted(payload(`echo hi; ${SCRIPT} shepherd-pr /r 1 state`), ROOT)).toBeNull()
 })
 
-it('is silent for a variable or any other text before node', () => {
-  expect(
-    permitted(payload(`SHEPHERD_CI_SECONDS=900 ${SCRIPT} shepherd-pr /r 1 wait`), ROOT),
-  ).toBeNull()
-  // A plain word as long as the prefix itself. A check that finds the prefix
+it('allows one SHEPHERD_CI_SECONDS variable of digits before node', () => {
+  for (const command of [
+    `SHEPHERD_CI_SECONDS=900 ${SCRIPT} shepherd-pr /r 1 wait`,
+    `SHEPHERD_CI_SECONDS=900 ${SCRIPT} shepherd-pr /r 1 settle`,
+    `SHEPHERD_CI_SECONDS=0123456789 ${SCRIPT} shepherd-stack /r 12 wait`,
+    `  SHEPHERD_CI_SECONDS=7 ${SCRIPT} shepherd-pr /r 1 wait\n`,
+  ]) {
+    expect({ command, got: permitted(payload(command), ROOT) }).toEqual({
+      command,
+      got: allowance(),
+    })
+  }
+})
+
+it('is silent for any other variable or text before node', () => {
+  const tail = `${SCRIPT} shepherd-pr /r 1 wait`
+  for (const command of [
+    `SHEPHERD_CI_SECONDS= ${tail}`,
+    `SHEPHERD_CI_SECONDS=9a ${tail}`,
+    `SHEPHERD_CI_SECONDS=-1 ${tail}`,
+    `SHEPHERD_CI_SECONDS=$X ${tail}`,
+    `SHEPHERD_CI_SECONDS="900" ${tail}`,
+    `SHEPHERD_WAIT_BOUND=900 ${tail}`,
+    `shepherd_ci_seconds=900 ${tail}`,
+    `XSHEPHERD_CI_SECONDS=900 ${tail}`,
+    `SHEPHERD_CI_SECONDS=900 SHEPHERD_CI_SECONDS=900 ${tail}`,
+    `SHEPHERD_CI_SECONDS=900 SHEPHERD_LOG_LINES=9 ${tail}`,
+    `SHEPHERD_CI_SECONDS=900${tail}`,
+    `SHEPHERD_CI_SECONDS=900  ${tail}`,
+    `SHEPHERD_CI_SECONDS=900\t${tail}`,
+    'SHEPHERD_CI_SECONDS=900',
+    'SHEPHERD_CI_SECONDS=900 ',
+    `export SHEPHERD_CI_SECONDS=900; ${tail}`,
+    `export SHEPHERD_CI_SECONDS=900 && ${tail}`,
+    `SHEPHERD_CI_SECONDS=900 ${tail} && id`,
+    `SHEPHERD_CI_SECONDS=900 ${tail}; id`,
+    `SHEPHERD_CI_SECONDS=900 ${tail} | cat`,
+    `SHEPHERD_CI_SECONDS=900 ${tail} $(id)`,
+    `SHEPHERD_CI_SECONDS=900 ${tail}\nid`,
+  ]) {
+    expect({ command, got: permitted(payload(command), ROOT) }).toEqual({ command, got: null })
+  }
+})
+
+it('finds the variable at the start only, and the prefix at the start only', () => {
+  // Text as long as the prefix itself. A check that finds the prefix
   // anywhere in the command would then read the right arguments after it.
   const before = `${'x'.repeat(`${SCRIPT} `.length - 1)} `
   expect(permitted(payload(`${before}${SCRIPT} shepherd-pr /r 1 state`), ROOT)).toBeNull()
+  // Text as long as the variable, with the variable later in the arguments.
+  // A search for the variable anywhere would cut this text from the start.
+  const variable = 'SHEPHERD_CI_SECONDS=900 '
+  const junk = 'touch /tmp/x; true '.padEnd(variable.length, 'z')
+  expect(junk).toHaveLength(variable.length)
+  expect(permitted(payload(`${junk}${SCRIPT} shepherd-pr /r 1 ${variable}wait`), ROOT)).toBeNull()
 })
 
 it('is silent for a chained, substituted, redirected or expanded command', () => {
