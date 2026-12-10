@@ -323,14 +323,15 @@ agent's calls alone. It can refuse the first write (`rebase`) in a repository th
 A `PreToolUse` hook allows the call at the hook layer. The docs do not say whether auto mode
 then skips its classifier. The hook allows a call only when all of these are true:
 
-- the tool is Bash;
+- the tool is Bash, and the call does not ask to run outside the sandbox;
 - `agent_type` is `shepherd:shepherd-prs`, and the call has an `agent_id`. A session that starts
   with `--agent` has no `agent_id`, so it does not match;
 - the command starts with `node "<plugin root>/scripts/shepherd.ts" `, where the plugin root is
-  the root of this plugin;
-- the rest holds only words, split by single spaces. A word has letters, digits and
+  the root of this plugin. A variable before `node`, or a chained command, does not match;
+- the rest holds only words, split by single spaces. A word has ASCII letters, digits and
   `_ . : @ % + = , / -`. A word in double quotes can also hold spaces, such as a repository path.
-  Any other character in the command makes the hook write nothing.
+  The hook removes spaces at the start, and spaces and newlines at the end. Any other character
+  in the command makes the hook write nothing.
 
 The hook does not read the subcommand, so each `shepherd.ts` action matches, `merge` too. For
 every other call the hook writes nothing, and the permission rules decide as before. Your deny and
@@ -340,12 +341,18 @@ conversation or of another agent.
 When the agent still meets a denial, it stops and reports it. Add a rule to `permissions.allow` in
 `~/.claude/settings.json`. Scope it to the installed `shepherd.ts`, and no wider. The plugin is
 installed in `~/.claude/plugins/cache/<marketplace>/shepherd/<version>/`. The rule matches the
-command text, so write the full path of your home directory in place of `<home>`, not `~`. The
-`*` stands for the version:
+command text, so write the full path of your home directory in place of `<home>`, not `~`. Write
+the marketplace name, such as `bje`, in place of `<marketplace>`. The first `*` stands for the
+version:
 
 ```json
-"Bash(node \"<home>/.claude/plugins/cache/bje/shepherd/*/scripts/shepherd.ts\" *)"
+"Bash(node \"<home>/.claude/plugins/cache/<marketplace>/shepherd/*/scripts/shepherd.ts\" *)"
 ```
+
+This rule is wider than the hook. It applies to every session and agent, and it does not check
+the arguments. Auto mode can drop an allow rule with a wildcard in its path. Run `/permissions` to
+see if the rule stays. If auto mode drops it, write the installed version in place of the first
+`*`, and change the rule after each update.
 
 ## Session start hook
 

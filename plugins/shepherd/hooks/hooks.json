@@ -1,5 +1,5 @@
 {
-  "description": "Two hooks. A PreToolUse hook allows the shepherd-prs agent, and no other agent, its own plain shepherd.ts Bash calls; every other call gets no decision. A SessionStart hook checks that git, the GitHub CLI and the gh stack extension are present, and writes nothing when they are. Each problem gets a line of its own: the tools first, then the extension.",
+  "description": "Two hooks. A PreToolUse hook allows one agent, shepherd-prs, its own shepherd.ts Bash calls. Every other call gets no decision. A SessionStart hook checks that git, the GitHub CLI and the gh stack extension are present, and writes nothing when they are. Each problem gets a line of its own: the tools first, then the extension.",
   "hooks": {
     "PreToolUse": [
       {

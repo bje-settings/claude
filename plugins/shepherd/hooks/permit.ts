@@ -1,8 +1,8 @@
 // The entry point for the shepherd plugin's `PreToolUse` hook. `hooks.json`
-// runs it directly on every Bash and PowerShell tool call. The command
-// function allows Bash only. It holds no decisions:
-// `src/subcommands/permit.ts` is the hook, and it takes the process's own
-// edges as arguments. The tests call it there, with no process.
+// runs it directly on every Bash and PowerShell tool call. This file holds
+// no decisions. `src/subcommands/permit.ts` holds them, allows Bash only, and
+// takes the process's own edges as arguments. The tests call it there, with
+// no process.
 //
 // **One static import, and it is the floor guard.** Node evaluates every
 // `import` declaration before any statement here runs. A second static
