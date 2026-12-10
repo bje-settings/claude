@@ -201,14 +201,14 @@ interface Failure {
 
 /**
  * A short form of `cause`. It is the first line, with no `remote: `,
- * `fatal: ` or `gh: ` at the start. It is not cut, because the problem
- * line goes to the debug log, which has room for it.
+ * `fatal: ` or `gh: ` at the start. It is not cut, because a cut hides the
+ * cause. Each caller decides how much of it to show.
  */
 const shortCause = (cause: string): string => {
   // A split with a limit of 1 gives the text before the first newline, or
   // all of the text when there is none.
   const first = cause.trim().split('\n', 1).join('')
-  return first.replace(/^(?:remote|fatal|gh): /, '').trimEnd()
+  return first.replace(/^(?:remote|fatal|gh): /, '')
 }
 
 /**

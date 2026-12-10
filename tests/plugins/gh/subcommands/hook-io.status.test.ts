@@ -779,6 +779,18 @@ it('shows the whole joined GitHub reasons, with no gh: at the start', async () =
   )
 })
 
+it('strips a prefix at the start of a cause only', async () => {
+  const rig = createRig()
+  const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
+  const PATH = wrappedGit(rig, 'bin-fetch', "  fetch*) echo 'see gh: x' >&2; exit 128 ;;")
+
+  const ran = await statusOf(rig, work, answering({ 'acme/widgets': side() }), {
+    env: { ...rig.sandbox.env, PATH },
+  })
+
+  expect(ran.stdout).toBe('gh: ⚠️ fetch failed: see gh: x\n')
+})
+
 it('shows the message of an error GitHub threw with no account of its own', async () => {
   const rig = createRig()
   const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
