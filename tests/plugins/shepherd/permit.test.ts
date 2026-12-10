@@ -41,14 +41,21 @@ it('writes the allow, and nothing on stderr, for the agent own call', () => {
   expect(result.stderr).toBe('')
 })
 
-it('writes nothing for a chained command, another agent, or a missing root', () => {
+it('writes nothing for a chained command, another agent, no agent_id, or a missing root', () => {
   const chained = `node "${ROOT}/scripts/shepherd.ts" shepherd-pr /r 1 state && id`
   const plain = `node "${ROOT}/scripts/shepherd.ts" shepherd-pr /r 1 state`
-  const sandbox = createSandbox()
+  // The sandbox copies the test's own env, so the root is removed by name.
+  const { CLAUDE_PLUGIN_ROOT: _root, ...noRoot } = createSandbox().env
+  const noAgentId = JSON.stringify({
+    tool_name: 'Bash',
+    agent_type: 'shepherd:shepherd-prs',
+    tool_input: { command: plain },
+  })
   const cases = [
     { stdin: payload(chained), env: withRoot() },
     { stdin: payload(plain, 'workstreams:stream'), env: withRoot() },
-    { stdin: payload(plain), env: sandbox.env },
+    { stdin: noAgentId, env: withRoot() },
+    { stdin: payload(plain), env: noRoot },
     { stdin: 'not json', env: withRoot() },
     { stdin: '', env: withRoot() },
   ]

@@ -46,6 +46,50 @@ it('allows a quoted repository path that holds a space', () => {
   )
 })
 
+it('allows each character of a bare word, and an empty quoted word', () => {
+  for (const word of ['a_b', 'a.b', 'a:b', 'a@b', 'a%b', 'a+b', 'a=b', 'a,b', 'a/b', 'a-b']) {
+    expect({
+      word,
+      got: permitted(payload(`${SCRIPT} shepherd-pr ${word} 1 state`), ROOT),
+    }).toEqual({
+      word,
+      got: allowance(),
+    })
+  }
+  expect(
+    permitted(
+      payload(`${SCRIPT} shepherd-pr /Users/me/Code/@bje/@org/my_repo/.claude/wt 4 state`),
+      ROOT,
+    ),
+  ).toBe(allowance())
+  expect(permitted(payload(`${SCRIPT} shepherd-pr "" 1 state`), ROOT)).toBe(allowance())
+})
+
+it('is silent for a session that starts with --agent, which has no agent_id', () => {
+  const command = `${SCRIPT} shepherd-pr /work/repo 401 rebase`
+  const noId = JSON.stringify({
+    tool_name: 'Bash',
+    agent_type: BOUND_AGENT,
+    tool_input: { command },
+  })
+  expect(permitted(noId, ROOT)).toBeNull()
+  expect(permitted(payload(command, { agent_id: '' }), ROOT)).toBeNull()
+  expect(permitted(payload(command, { agent_id: 7 }), ROOT)).toBeNull()
+})
+
+it('is silent for whitespace at the ends that the shell keeps in a word', () => {
+  for (const command of [
+    ` ${SCRIPT} shepherd-pr /r 1 state`,
+    `﻿${SCRIPT} shepherd-pr /r 1 state`,
+    `\f${SCRIPT} shepherd-pr /r 1 state`,
+    ` ${SCRIPT} shepherd-pr /r 1 state`,
+    `${SCRIPT} shepherd-pr /r 1 state\r`,
+    `${SCRIPT} shepherd-pr /r 1 state `,
+  ]) {
+    expect({ command, got: permitted(payload(command), ROOT) }).toEqual({ command, got: null })
+  }
+})
+
 it('writes an allow document that names shepherd and the action', () => {
   expect(JSON.parse(allowance())).toEqual({
     hookSpecificOutput: {
@@ -85,6 +129,7 @@ it('is silent for a different script, and for the right script under another roo
   expect(
     permitted(payload(`bash "${ROOT}/scripts/shepherd.ts" shepherd-pr /r 1 state`), ROOT),
   ).toBeNull()
+  expect(permitted(payload(`${SCRIPT}x shepherd-pr /r 1 state`), ROOT)).toBeNull()
   expect(permitted(payload(`${SCRIPT}`), ROOT)).toBeNull()
   expect(permitted(payload(`${SCRIPT}   `), ROOT)).toBeNull()
   expect(permitted(payload(`echo hi; ${SCRIPT} shepherd-pr /r 1 state`), ROOT)).toBeNull()
@@ -118,6 +163,12 @@ it('is silent for a chained, substituted, redirected or expanded command', () =>
     'shepherd-pr /r  1 state',
     'shepherd-pr /r 1 state!',
     'shepherd-pr /r 1 state\ttab',
+    'shepherd-pr /r/{a,b} 1 state',
+    'shepherd-pr /r/? 1 state',
+    'shepherd-pr /r/[ab] 1 state',
+    'shepherd-pr /r\\x 1 state',
+    'shepherd-pr /r 1 state #x',
+    'shepherd-pr "/r"x" 1 state',
   ]) {
     expect({ tail, got: permitted(payload(`${SCRIPT} ${tail}`), ROOT) }).toEqual({
       tail,
@@ -137,13 +188,9 @@ it('is silent for a payload that is not a clear match', () => {
   expect(permitted('', ROOT)).toBeNull()
   expect(permitted('null', ROOT)).toBeNull()
   expect(permitted('"text"', ROOT)).toBeNull()
-  expect(permitted(JSON.stringify({ tool_name: 'Bash', agent_type: BOUND_AGENT }), ROOT)).toBeNull()
-  expect(
-    permitted(
-      JSON.stringify({ tool_name: 'Bash', agent_type: BOUND_AGENT, tool_input: 'x' }),
-      ROOT,
-    ),
-  ).toBeNull()
+  const bound = { tool_name: 'Bash', agent_id: 'agent_01', agent_type: BOUND_AGENT }
+  expect(permitted(JSON.stringify(bound), ROOT)).toBeNull()
+  expect(permitted(JSON.stringify({ ...bound, tool_input: 'x' }), ROOT)).toBeNull()
   expect(permitted(payload(7), ROOT)).toBeNull()
   expect(permitted(payload(null), ROOT)).toBeNull()
 })
@@ -153,6 +200,8 @@ it('is silent when the plugin root is missing, empty, relative or unsafe', () =>
   expect(permitted(payload(command), undefined)).toBeNull()
   expect(permitted(payload(command), '')).toBeNull()
   expect(permitted(payload(`node "rel/scripts/shepherd.ts" a`), 'rel')).toBeNull()
+  expect(permitted(payload(`node "rel/dir/scripts/shepherd.ts" a`), 'rel/dir')).toBeNull()
+  expect(permitted(payload('node "/r`id`/scripts/shepherd.ts" a'), '/r`id`')).toBeNull()
   const unsafe = '/x" ; evil ; echo "'
   expect(permitted(payload(`node "${unsafe}/scripts/shepherd.ts" a`), unsafe)).toBeNull()
   expect(permitted(payload('node "/$HOME/scripts/shepherd.ts" a'), '/$HOME')).toBeNull()
@@ -216,4 +265,25 @@ it('writes nothing to stdout, and the reason to stderr, when the read fails', as
   ).toBe(0)
   expect(other.stdout()).toBe('')
   expect(other.stderr()).toBe('shepherd permit: plain; no decision.\n')
+})
+
+it('exits 0, with the reason on stderr, when the stdout write throws', async () => {
+  const captured = captureOutput()
+  const status = await runPermit({
+    stdin: async () => payload(`${SCRIPT} shepherd-pr /r 1 state`),
+    env: { CLAUDE_PLUGIN_ROOT: ROOT },
+    output: {
+      ...captured,
+      out: {
+        ...captured.out,
+        write: () => {
+          throw new Error('stdout closed')
+        },
+      },
+    },
+  })
+
+  expect(status).toBe(0)
+  expect(captured.stdout()).toBe('')
+  expect(captured.stderr()).toBe('shepherd permit: stdout closed; no decision.\n')
 })

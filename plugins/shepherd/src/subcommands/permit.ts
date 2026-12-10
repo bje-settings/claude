@@ -15,10 +15,17 @@
 // still apply to an `allow` (hooks.md, "PreToolUse decision control").
 //
 // An `allow` needs all four:
-// 1. the tool is `Bash`;
-// 2. `agent_type` is `shepherd:shepherd-prs`;
-// 3. the command, trimmed, starts with `node "<root>/scripts/shepherd.ts" `,
-//    where `<root>` is `CLAUDE_PLUGIN_ROOT` of this hook;
+// 1. the tool is `Bash`. The matcher in `hooks.json` also names
+//    `PowerShell`, because the `claude/hooks-matcher-bash-without-powershell`
+//    lint rule asks for both. A PowerShell call gets silence here;
+// 2. `agent_type` is `shepherd:shepherd-prs`, and `agent_id` is a string
+//    that is not empty. A session that starts with `--agent` has an
+//    `agent_type` and no `agent_id` (hooks.md, "Common input fields"). So
+//    only the subagent gets the `allow`, as in the workstreams guard;
+// 3. the command starts with `node "<root>/scripts/shepherd.ts" `, where
+//    `<root>` is `CLAUDE_PLUGIN_ROOT` of this hook. Before this check, the
+//    hook removes spaces at the start, and spaces and newlines at the end.
+//    It removes no other character, because the shell keeps them in a word;
 // 4. the rest is a list of plain words or quoted words, split by single
 //    spaces. It is an allow-list of characters, not a list of operators to
 //    refuse, so a shell feature that nobody thought of is refused too. A
@@ -27,7 +34,11 @@
 //    with a space is such a word. No quoted word has a quote, a backslash,
 //    `$` or a backtick. Glob characters, `~` and `!` are outside both lists.
 //    This refuses a legitimate call that holds any other character. That call
-//    falls through to the classifier, as it does today.
+//    goes to the classifier, as it does today.
+//
+// The hook does not read the subcommand. Every `shepherd.ts` subcommand and
+// action gets the `allow`, `merge` and `enqueue` too (ruling 3 on #487). A
+// new subcommand gets it with no change here.
 import type { Output } from '../lib/streams.ts'
 
 /** The agent this hook binds, in the plugin-scoped `agent_type` form. */
@@ -77,12 +88,13 @@ export const permitted = (payload: string, root: string | undefined): string | n
   if (typeof document !== 'object' || document === null) return null
   const call = document as Record<string, unknown>
   if (call.tool_name !== 'Bash' || call.agent_type !== BOUND_AGENT) return null
+  if (typeof call.agent_id !== 'string' || call.agent_id === '') return null
   const input = call.tool_input
   if (typeof input !== 'object' || input === null) return null
   const command = text((input as Record<string, unknown>).command)
   if (command === null) return null
   const start = `node "${root}/scripts/shepherd.ts" `
-  const trimmed = command.trim()
+  const trimmed = command.replace(/^ +|[ \n]+$/g, '')
   if (!trimmed.startsWith(start)) return null
   return ARGUMENTS.test(trimmed.slice(start.length)) ? allowance() : null
 }
