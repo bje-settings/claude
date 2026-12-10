@@ -320,28 +320,31 @@ agent. A plugin agent also ignores `permissionMode`. In auto mode, the classifie
 agent's calls alone. It can refuse the first write (`rebase`) in a repository that your
 `autoMode.environment` does not list as trusted (#487).
 
-A `PreToolUse` hook allows the call at the hook layer. It allows a call only when all of these
-are true:
+A `PreToolUse` hook allows the call at the hook layer. The docs do not say whether auto mode
+then skips its classifier. The hook allows a call only when all of these are true:
 
 - the tool is Bash;
-- `agent_type` is `shepherd:shepherd-prs`;
+- `agent_type` is `shepherd:shepherd-prs`, and the call has an `agent_id`. A session that starts
+  with `--agent` has no `agent_id`, so it does not match;
 - the command starts with `node "<plugin root>/scripts/shepherd.ts" `, where the plugin root is
   the root of this plugin;
-- the rest holds only plain words or double-quoted words, split by single spaces. A quoted word
-  can hold spaces, such as a repository path. No `;`, `&`, `|`, `<`, `>`, `$`, backtick,
-  parenthesis, backslash, glob character or newline is allowed.
+- the rest holds only words, split by single spaces. A word has letters, digits and
+  `_ . : @ % + = , / -`. A word in double quotes can also hold spaces, such as a repository path.
+  Any other character in the command makes the hook write nothing.
 
-For every other call the hook writes nothing, and the permission rules decide as before. Your
-deny and ask rules still apply to a call that the hook allows. The hook does not change a call of
-the main conversation or of another agent.
+The hook does not read the subcommand, so each `shepherd.ts` action matches, `merge` too. For
+every other call the hook writes nothing, and the permission rules decide as before. Your deny and
+ask rules still apply to a call that the hook allows. The hook does not change a call of the main
+conversation or of another agent.
 
 When the agent still meets a denial, it stops and reports it. Add a rule to `permissions.allow` in
 `~/.claude/settings.json`. Scope it to the installed `shepherd.ts`, and no wider. The plugin is
-installed in `~/.claude/plugins/cache/<marketplace>/shepherd/<version>/`, so a `*` stands for the
-version:
+installed in `~/.claude/plugins/cache/<marketplace>/shepherd/<version>/`. The rule matches the
+command text, so write the full path of your home directory in place of `<home>`, not `~`. The
+`*` stands for the version:
 
 ```json
-"Bash(node \"/Users/<you>/.claude/plugins/cache/bje/shepherd/*/scripts/shepherd.ts\" *)"
+"Bash(node \"<home>/.claude/plugins/cache/bje/shepherd/*/scripts/shepherd.ts\" *)"
 ```
 
 ## Session start hook

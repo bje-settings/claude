@@ -1,14 +1,15 @@
 // The entry point for the shepherd plugin's `PreToolUse` hook. `hooks.json`
-// runs it directly on every Bash tool call. It holds no decisions:
+// runs it directly on every Bash and PowerShell tool call. The command
+// function allows Bash only. It holds no decisions:
 // `src/subcommands/permit.ts` is the hook, and it takes the process's own
 // edges as arguments. The tests call it there, with no process.
 //
 // **One static import, and it is the floor guard.** Node evaluates every
 // `import` declaration before any statement here runs. A second static
 // import would load its whole module graph on the runtime that this guard
-// must refuse. This file calls `meetsNodeFloor`, not `assertNodeFloor`: a
-// hook that writes to stderr writes into the session. So under the floor
-// this exits 0 in silence.
+// must refuse. This file calls `meetsNodeFloor`, not `assertNodeFloor`.
+// `assertNodeFloor` throws, and this hook runs on each tool call. So under
+// the floor this exits 0 in silence.
 //
 // **Nothing in here may allow a tool call by accident.** An `allow` is a
 // JSON document on stdout, and nothing else writes there. Any failure
