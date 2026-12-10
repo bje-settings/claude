@@ -77,6 +77,7 @@ it('allows each character of a quoted word, and two quoted words', () => {
     })
   }
   expect(permitted(payload(`${SCRIPT} shepherd-pr "a" "b" state`), ROOT)).toBe(allowance())
+  expect(permitted(payload(`${SCRIPT} shepherd-pr "/w/My repo 2" 1 state`), ROOT)).toBe(allowance())
 })
 
 it('is silent for a session that starts with --agent, which has no agent_id', () => {
