@@ -104,7 +104,7 @@ it('runs the hook entry with node, behind the silent guard, on start, resume, cl
   }
   const entries = config.hooks.SessionStart ?? []
 
-  expect(Object.keys(config.hooks)).toEqual(['SessionStart'])
+  expect(Object.keys(config.hooks)).toEqual(['PreToolUse', 'SessionStart'])
   expect(entries).toHaveLength(1)
   expect(entries[0]?.matcher).toBe('startup|resume|clear|compact')
   // Spelled in two pieces because biome refuses a `${` inside a plain

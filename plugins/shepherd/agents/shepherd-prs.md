@@ -69,6 +69,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/shepherd.ts" shepherd-pr <path> <n> state|re
   setting is the cause. Write that only when the state you read says so. "Checks passed and it
   has not merged yet" is not evidence of any of them. A guess in that field becomes a finding
   downstream.
+- A permission denial of a `shepherd.ts` call is a stop. Do not try another route. Report it, and
+  name the "Permissions" section of the shepherd README.
 - Work only on the targets you were given, in that order. Never select your own targets. Post
   no comment yourself.
 
