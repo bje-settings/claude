@@ -349,10 +349,10 @@ version:
 "Bash(node \"<home>/.claude/plugins/cache/<marketplace>/shepherd/*/scripts/shepherd.ts\" *)"
 ```
 
-This rule is wider than the hook. It applies to every session and agent, and it does not check
-the arguments. Auto mode can drop an allow rule with a wildcard in its path. Run `/permissions` to
-see if the rule stays. If auto mode drops it, write the installed version in place of the first
-`*`, and change the rule after each update.
+This rule is wider than the hook. It applies to every session and agent. Its last `*` matches any
+text, and the hook allows only plain words. Auto mode can drop an allow rule with a wildcard in
+its path. If it drops this rule, write the installed version in place of the first `*`. Then
+change the rule after each update.
 
 ## Session start hook
 
