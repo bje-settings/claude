@@ -3,7 +3,7 @@ type: Reference
 description: How `shepherd.ts shepherd-status` reads one repository's open, auto-merge pull requests and its stacks into targets and a not-ready list, one label at most, with the merge queue of each base. It also shows each way it stops.
 stale_after: 2027-03-25
 generated:
-  by: claude-sonnet
+  by: claude-opus
   at: 2026-12-09
 ---
 
@@ -45,7 +45,7 @@ flowchart TD
     M -->|Yes| CR[Read the candidate in full,<br/>one pull request at a time]
     M -->|No| O([Left out; never enabled])
     CR -->|Read| Q[Read the review rules of each base once;<br/>the threads of each PR whose base asks]
-    CR -->|Read fails| CF[stderr names the PR; not_ready with<br/>could not be read, with or without --all]
+    CR -->|Read fails| CF[stderr names the PR; not_ready, reason<br/>"could not be read", with or without --all]
     CF --> S1
     Q -->|A read fails| QF[stderr names the branch or the PR;<br/>the verdict rests on reviewDecision]
     QF --> R
@@ -79,11 +79,12 @@ flowchart TD
     classDef stop fill:#fff3e0,stroke:#e65100,color:#000
 ```
 
-The listing holds no costly field, because GitHub stops a request that works out
-`mergeStateStatus` for many pull requests (#552). Each candidate is read by itself. A candidate
-that gh cannot read is no verdict about review, so it is not_ready and never a target. The run
-goes on, and the exit stays 0. The diagram draws the stacks after the candidates; the command
-reads them first, so that a layer is never read twice.
+The listing holds no costly field. GitHub stops a request that works out `mergeStateStatus` for
+many pull requests (#552). The command reads each candidate by itself. A candidate that gh cannot
+read is no verdict about review, so it is not_ready and never a target. The run goes on, and the
+exit stays 0. The diagram draws the stacks after the candidates, but the command reads them
+first. A layer of a stack that was read is then no candidate. A layer of a stack that was left
+out is a candidate, as it was a target before, so the command reads it again.
 
 A run list that gh cannot read is not a failure: the wait bound falls back to 300 seconds. A
 pull request list that gh cannot read is exit 1, because it says nothing about how many there

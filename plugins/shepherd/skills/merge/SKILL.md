@@ -99,8 +99,8 @@ dropped with its class and reason, or skipped) and its `queue_seconds`. For each
 has `unavailable` set, name it with those words: it took the serial loop.
 
 Then list each `not_ready` entry from step 2 as not shepherded, with its `reasons` ("needs an
-approval", "has unresolved review threads", "could not be read"). For a stack, name each `failing` layer and its
-`reasons`. Then list the `ci_seconds` each agent measured.
+approval", "has unresolved review threads", "could not be read"). For a stack, name each
+`failing` layer and its `reasons`. Then list the `ci_seconds` each agent measured.
 
 The `gh-security` plugin may be installed. When it is, and at least one pull request merged,
 mention `/gh-security:resolve-alerts` as the natural next step. A merge of auto-merge pull

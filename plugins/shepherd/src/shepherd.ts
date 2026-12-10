@@ -944,10 +944,11 @@ const layerNumbers = (stacks: readonly StackRead[]): Set<number> =>
   new Set(stacks.flatMap((read) => openLayers(read.stack)))
 
 /**
- * The number of each pull request that `shepherd-status` reads in full: open,
- * non-draft, auto-merge on, and no open layer of a stack. A listed row is
- * too cheap to decide on, so the command reads these one at a time (#552).
- * A layer is read with its stack, so it is never a candidate.
+ * The number of each pull request that `shepherd-status` reads in full:
+ * non-draft, auto-merge on, and not an open layer of a stack that was read.
+ * The listing asks for open pull requests only. A listed row is too cheap to
+ * decide on, so the command reads these one at a time (#552). A layer of a
+ * stack that was left out is a candidate, as it was a target before (#469).
  */
 export const candidateNumbers = (pulls: unknown, stacks: readonly StackRead[]): number[] => {
   const layers = layerNumbers(stacks)
@@ -1005,6 +1006,9 @@ export interface StatusOptions {
  * threads are `unresolved`, is not a target either. It goes to
  * `not_ready`, in the same order, with each reason, so the report can name
  * it (#465).
+ *
+ * `pulls` holds the full row of each candidate. Each row in `unread` goes to
+ * `not_ready` as "could not be read", also with `--all` (#552).
  *
  * Each stack comes after the pull requests, as one target, in the order it
  * was read (#469). A layer of a stack is never a pull request target too.

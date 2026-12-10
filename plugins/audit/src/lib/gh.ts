@@ -1225,8 +1225,9 @@ export interface GhClientOptions {
  * The `--json` field lists, taken from the scripts that ask for them today.
  * `PULL_REQUEST_FIELDS` is what `viewPullRequest` reads, one pull request at
  * a time. `PULL_REQUEST_LIST_FIELDS` is what `listPullRequests` reads, and it
- * holds none of the costly fields. The first matches `plugins/gh/scripts/lib/shepherd.py`'s
- * `PR_FIELDS`: `gh-shepherd-pr.py`'s `read_pr` and `gh-shepherd-status.py`'s
+ * holds none of the costly fields. `PULL_REQUEST_FIELDS` also matches
+ * `plugins/gh/scripts/lib/shepherd.py`'s `PR_FIELDS`: `gh-shepherd-pr.py`'s
+ * `read_pr` and `gh-shepherd-status.py`'s
  * pull-request query both ask for exactly this list, plus `baseRefName` and
  * `reviews`. `shepherd-pr` compares the head with that base (#460). The
  * shepherd counts the approvals in `reviews` (#465). It is not
@@ -1249,10 +1250,11 @@ export const PULL_REQUEST_FIELDS =
   'headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,' +
   'reviews,headRefName,isCrossRepository,updatedAt'
 /** The fields of a pull request listing. GitHub works out `mergeStateStatus`
- *  on each read, so a listing that asks for it times out on a repository
- *  with many open pull requests (#552). The listing holds only what picks the
- *  pull requests to read in full, and what names a pull request that cannot
- *  be read. `viewPullRequest` sends `PULL_REQUEST_FIELDS` for one. */
+ *  on each read. A listing that asks for it times out when many pull
+ *  requests are open (#552). The listing holds the fields that pick the pull
+ *  requests to read in full. It also holds the fields that name a pull
+ *  request that gh cannot read. `viewPullRequest` sends `PULL_REQUEST_FIELDS`
+ *  for one. */
 export const PULL_REQUEST_LIST_FIELDS =
   'number,title,author,isDraft,labels,autoMergeRequest,baseRefName,headRefName,' +
   'isCrossRepository,createdAt,state'

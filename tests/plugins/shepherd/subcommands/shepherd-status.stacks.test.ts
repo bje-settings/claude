@@ -324,7 +324,8 @@ it('leaves out a stack whose layer cannot be read, and never as not ready', asyn
 
 it('reads each open layer in full, once, even when the layer is marked for auto-merge', async () => {
   // The listing is cheap (#552), so a layer is read in full with its stack.
-  // A layer is never a candidate too, so it is not read a second time.
+  // A layer of a stack that was read is no candidate, so it is not read a
+  // second time.
   const viewed: number[] = []
   const prs = [layer(470, { autoMergeRequest: {} }), layer(471, { autoMergeRequest: {} })]
 

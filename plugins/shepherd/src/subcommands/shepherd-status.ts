@@ -75,11 +75,11 @@ Prints one JSON document and changes nothing:
                    when one of its open layers carries it
   not_ready        the pull requests left out, as {number, title, author,
                    reasons}. Each reason is "needs an approval", "has
-                   unresolved review threads", or "could not be read". The
-                   last one is a pull request that gh could not read in
-                   full; stderr names it, and --all keeps it here. With
-                   --all, no other pull request is here. Then each
-                   stack left out, as {stack, base, layers, failing}.
+                   unresolved review threads", or "could not be read". gh
+                   could not read the last one in full. stderr names it,
+                   and --all keeps it here. With --all, no other pull
+                   request is here. Then each stack left out, as {stack,
+                   base, layers, failing}.
                    \`failing\` lists each layer that is not ready, as
                    {number, reasons}
   queue            one entry per base the targets use, by base, as
@@ -239,9 +239,9 @@ const layerRows = async (
 }
 
 /** The full row of one pull request, or `null` when gh could not read it.
- *  stderr then names the pull request, after `consequence`. A read is one
- *  request for one pull request, so GitHub never works out
- *  `mergeStateStatus` for many at once (#552). */
+ *  stderr then names the pull request, after `consequence`. A read asks for
+ *  one pull request. So GitHub works out `mergeStateStatus` for one at a
+ *  time (#552). */
 const readPull = async (
   gh: ReturnType<ShepherdContext['createGh']>,
   number: number,
@@ -373,8 +373,9 @@ const status = async (argv: readonly string[], context: ShepherdContext): Promis
     if (!(error instanceof GhError)) throw error
   }
 
-  // The stacks come first: a layer is read with its stack, and never as a
-  // candidate (#469).
+  // The stacks come first: a layer of a stack that was read is no candidate
+  // (#469). A layer of a stack that was left out is a candidate, as it was a
+  // target before, so it is read again.
   const stacks = await readStacks(gh, listed, second !== undefined, output.err)
   // The listing is cheap (#552). Each candidate is read in full, one at a
   // time. One that cannot be read is no target and no verdict: it goes to

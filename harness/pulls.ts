@@ -57,7 +57,7 @@ const VIEW_FIELD_NAMES = PULL_REQUEST_FIELDS.split(',')
 const LIST_FIELDS: ReadonlySet<string> = new Set(LIST_FIELD_NAMES)
 
 /** What it costs GitHub to read one field of one pull request, in arbitrary
- *  units. `mergeStateStatus` is worked out again on each read, and it takes
+ *  units. GitHub works out `mergeStateStatus` again on each read. It takes
  *  most of the time of a full listing (the table of #552). A field not named
  *  here costs 1. */
 const FIELD_COST: Readonly<Record<string, number>> = { mergeStateStatus: 8, statusCheckRollup: 3 }
