@@ -719,7 +719,7 @@ it('shows the first line of a cause, with no fatal: at its start', async () => {
   )
 })
 
-it('cuts a long cause at 80 characters', async () => {
+it('keeps a long cause whole', async () => {
   const rig = createRig()
   const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
   const long = 'x'.repeat(100)
@@ -729,23 +729,21 @@ it('cuts a long cause at 80 characters', async () => {
     env: { ...rig.sandbox.env, PATH },
   })
 
-  expect(ran.stdout).toBe(`gh: ⚠️ fetch failed: ${'x'.repeat(80)}\n`)
+  expect(ran.stdout).toBe(`gh: ⚠️ fetch failed: ${long}\n`)
   expect(ran.stderr).toBe(`${realpathSync(work)}: git fetch failed: ${long}\n`)
 })
 
-it('cuts a long cause between characters, never inside one', async () => {
+it('keeps a cause with sentence ends whole', async () => {
   const rig = createRig()
   const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
-  // The emoji is two UTF-16 units. It is the 80th character, so a cut by
-  // units would keep only its first half.
-  const long = `${'x'.repeat(79)}🙂yyy`
-  const PATH = wrappedGit(rig, 'bin-fetch', `  fetch*) echo '${long}' >&2; exit 128 ;;`)
+  const text = 'could not resolve host. try again; or check the network'
+  const PATH = wrappedGit(rig, 'bin-fetch', `  fetch*) echo 'fatal: ${text}' >&2; exit 128 ;;`)
 
   const ran = await statusOf(rig, work, answering({ 'acme/widgets': side() }), {
     env: { ...rig.sandbox.env, PATH },
   })
 
-  expect(ran.stdout).toBe(`gh: ⚠️ fetch failed: ${'x'.repeat(79)}🙂\n`)
+  expect(ran.stdout).toBe(`gh: ⚠️ fetch failed: ${text}\n`)
 })
 
 it('shows no cause when the failure came with no message', async () => {
@@ -761,7 +759,7 @@ it('shows no cause when the failure came with no message', async () => {
   expect(ran.stderr).toBe(`${realpathSync(work)}: git fetch failed: \n`)
 })
 
-it('shows the cause of the first of the joined GitHub reasons', async () => {
+it('shows the whole joined GitHub reasons, with no gh: at the start', async () => {
   const rig = createRig()
   const work = githubRepo(rig, rig.sandbox.join('r'), 'acme/widgets')
 
@@ -776,7 +774,9 @@ it('shows the cause of the first of the joined GitHub reasons', async () => {
     }),
   )
 
-  expect(ran.stdout).toBe('gh: ⚠️ GitHub request failed: Bad credentials (HTTP 401)\n')
+  expect(ran.stdout).toBe(
+    'gh: ⚠️ GitHub request failed: Bad credentials (HTTP 401); gh: Bad credentials (HTTP 401)\n',
+  )
 })
 
 it('shows the message of an error GitHub threw with no account of its own', async () => {

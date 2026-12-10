@@ -167,14 +167,14 @@ GitHub pages. With more than one repository, the counts are sums, so they are no
 check replaces the row.
 
 When the check reports a problem, the row shows no problem text. It draws dim, with no colour.
-The module writes the problems of the report to the transcript as one line, after `gh: `. After a
-report with no problem, the next problems go to the transcript again. A report with only problems
+The module writes the problems of the report to the debug log as one line. After a
+report with no problem, the next problems go to the debug log again. A report with only problems
 draws no row.
 
 No render site of Claude Code sits between your `statusLine` and the permission mode line. So
 the row shows under the permission mode line. Some surfaces do not draw the prompt hint, such as
-VS Code or mobile. Those surfaces get the items as one line, with `$.ui.status`. That line also
-shows the problem text.
+VS Code or mobile. Those surfaces get the items as one line, with `$.ui.status`. When the report has a
+problem, that line ends with a `⚠️` and shows no problem text.
 
 | Item | What it shows |
 | --- | --- |
@@ -194,7 +194,7 @@ every count is zero, the module clears the row.
 
 A check that does not run keeps the last row, and draws it dim, with no colour. So does a check
 that writes no report. A crash in `status` exits 1 for this reason. The module writes the reason
-once to the transcript. The row has its colours again after the next check that gives a report
+once to the debug log. The row has its colours again after the next check that gives a report
 with no problem. A check that writes its report and then ends with `SIGKILL` (see below) still
 gives that report.
 
@@ -224,7 +224,7 @@ The `status` command writes each problem as a `gh: ⚠️` line. Each kind has f
 repositories the kind hit: `in 15 repos`, or `in 1 repo`.
 
 A short cause follows when the failure came with a message. It is the first line of the first
-failure's message, up to its first sentence end, at most 80 characters.
+failure's message, with no `remote: `, `fatal: ` or `gh: ` at its start.
 
 The check writes each failure in full to stderr, one line for each failure, with its repository.
 
@@ -248,7 +248,7 @@ A call passes in each of these cases:
 - Each `gh issue create` has a `--type` value, or asks for help with `--help` or `-h`.
 - The repository defines no issue type.
 - The read of the issue types fails or takes more than 5 seconds. The guard fails open, and
-  writes one line to the transcript for that repository: `gh: issue type guard off for <repo>:
+  writes one line to the debug log for that repository: `issue type guard off for <repo>:
   types read failed`.
 
 The module reads the types with the query in

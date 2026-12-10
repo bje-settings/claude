@@ -47,6 +47,8 @@ interface Seen {
   readonly statuses: (string | undefined)[]
   /** The text of each `ui.log` call. */
   readonly logs: string[]
+  /** The `to` of each `ui.log` call, in step with `logs`. */
+  readonly sinks: (string | undefined)[]
   /** The tool of each call that reaches the engine's tool. */
   readonly tools: string[]
 }
@@ -72,7 +74,7 @@ const stub = (
   { delayMs = 0, deny, cwd = () => CWD }: Stubs = {},
 ): { seen: Seen; clock: ReturnType<typeof mock.clock> } => {
   const clock = mock.clock(on)
-  const seen: Seen = { runs: [], inits: [], statuses: [], logs: [], tools: [] }
+  const seen: Seen = { runs: [], inits: [], statuses: [], logs: [], sinks: [], tools: [] }
   let cwdCalls = 0
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: cwd(cwdCalls++) }))
@@ -93,6 +95,7 @@ const stub = (
   })
   on('ui.log', (_, e) => {
     seen.logs.push(e.text)
+    seen.sinks.push(e.to)
     return { value: undefined }
   })
   // The engine's own hint line, under the module's row.
@@ -126,8 +129,9 @@ test('a session start runs the JSON status check, and pins its plain text', asyn
   expect(String(argv?.[1]).endsWith('/scripts/hook-io.ts')).toBe(true)
   expect(argv?.slice(2)).toEqual(['status', '--json', CWD])
   expect(seen.inits).toEqual([{ cwd: CWD, timeoutMs: 15_000 }])
-  expect(seen.statuses).toEqual(['[behind] [🤖 2] ⚠️ fetch failed: Invalid username or token'])
-  expect(seen.logs).toEqual(['gh: fetch failed: Invalid username or token'])
+  expect(seen.statuses).toEqual(['[behind] [🤖 2] ⚠️'])
+  expect(seen.logs).toEqual(['fetch failed: Invalid username or token'])
+  expect(seen.sinks).toEqual(['debug'])
 })
 
 test('a report with problems logs them once for each run of problems', async ($, on) => {
@@ -139,14 +143,15 @@ test('a report with problems logs them once for each run of problems', async ($,
   await clock.settle()
   await $.tool.call({ tool: 'Bash', command: 'git pull' })
   await clock.settle()
-  expect(seen.logs).toEqual(['gh: a; b'])
+  expect(seen.logs).toEqual(['a; b'])
 
   // A clean report resets the log, so the next problems log again.
   await $.tool.call({ tool: 'Bash', command: 'git pull' })
   await clock.settle()
   await $.tool.call({ tool: 'Bash', command: 'git pull' })
   await clock.settle()
-  expect(seen.logs).toEqual(['gh: a; b', 'gh: a; b'])
+  expect(seen.logs).toEqual(['a; b', 'a; b'])
+  expect(seen.sinks).toEqual(['debug', 'debug'])
 })
 
 test('a failed run does not hide the problems of a report, and they do not hide it', async ($, on) => {
@@ -162,8 +167,9 @@ test('a failed run does not hide the problems of a report, and they do not hide 
   }
 
   // The problems stay the same run of problems, so they log once.
-  const failed = 'gh: the status check failed with exit 2: usage'
-  expect(seen.logs).toEqual([failed, 'gh: a', failed])
+  const failed = 'the status check failed with exit 2: usage'
+  expect(seen.logs).toEqual([failed, 'a', failed])
+  expect(seen.sinks).toEqual(['debug', 'debug', 'debug'])
 })
 
 test('a session start does not wait for the status run', async ($, on) => {
@@ -206,7 +212,9 @@ test('a failed run keeps the last pin, and logs why once', async ($, on) => {
   // No clear and no second pin: the text from the first run stays.
   expect(seen.statuses).toEqual(['[✂️ 1]'])
   expect(seen.logs.length).toBe(1)
-  expect(seen.logs[0]).toContain('gh: the status check could not run: ')
+  expect(seen.logs[0]).toContain('the status check could not run: ')
+  expect(seen.logs[0]).not.toContain('gh: ')
+  expect(seen.sinks).toEqual(['debug'])
 })
 
 test('a failed exit logs its code and the first line of stderr', async ($, on) => {
@@ -216,7 +224,7 @@ test('a failed exit logs its code and the first line of stderr', async ($, on) =
   await clock.settle()
 
   expect(seen.statuses).toEqual([])
-  expect(seen.logs).toEqual(['gh: the status check failed with exit 2: usage: hook-io.ts'])
+  expect(seen.logs).toEqual(['the status check failed with exit 2: usage: hook-io.ts'])
 })
 
 test('an exit 0 with no report logs that it wrote none', async ($, on) => {
@@ -226,7 +234,7 @@ test('an exit 0 with no report logs that it wrote none', async ($, on) => {
   await clock.settle()
 
   expect(seen.statuses).toEqual([])
-  expect(seen.logs).toEqual(['gh: the status check wrote no report'])
+  expect(seen.logs).toEqual(['the status check wrote no report'])
 })
 
 test('a Bash git call refreshes the pin', async ($, on) => {
@@ -408,7 +416,8 @@ test('a session directory that cannot be read logs once and starts no run', asyn
   expect(seen.runs.length).toBe(1)
   expect(seen.statuses).toEqual(['[behind]'])
   expect(seen.logs.length).toBe(1)
-  expect(seen.logs[0]).toContain('gh: the status check could not run: ')
+  expect(seen.logs[0]).toContain('the status check could not run: ')
+  expect(seen.sinks).toEqual(['debug'])
 })
 
 test('the timer reads the session directory again', async ($, on) => {
@@ -737,9 +746,10 @@ test('a read that fails writes one log line for its repository, and a good read 
   await clock.settle()
 
   expect(seen.logs).toEqual([
-    'gh: issue type guard off for down/r: types read failed',
-    'gh: issue type guard off for slow/r: types read failed',
+    'issue type guard off for down/r: types read failed',
+    'issue type guard off for slow/r: types read failed',
   ])
+  expect(seen.sinks).toEqual(['debug', 'debug'])
 })
 
 test('a new session directory has its own read', async ($, on) => {

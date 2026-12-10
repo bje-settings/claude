@@ -15,9 +15,6 @@ export const REFRESH_MS = 300_000
  *  not end. */
 export const RUN_TIMEOUT_MS = 15_000
 
-/** The `gh: ` prefix of each log line of the module. */
-const PREFIX = 'gh: '
-
 /** The text of one simple command: its words, joined by one space. It starts
  *  with `git` or `gh` as a word of its own. */
 const GIT_OR_GH = /^(?:git|gh)(?:\s|$)/
@@ -51,11 +48,11 @@ export const failureText = (failure: RunFailure): string => {
   if ('error' in failure) {
     const { error } = failure
     const reason = error instanceof Error ? error.message : String(error)
-    return `${PREFIX}the status check could not run: ${reason}`
+    return `the status check could not run: ${reason}`
   }
   const first = failure.stderr.trim().split('\n', 1).join('')
   const cause = first === '' ? '' : `: ${first}`
-  return `${PREFIX}the status check failed with exit ${failure.exitCode}${cause}`
+  return `the status check failed with exit ${failure.exitCode}${cause}`
 }
 
 /** The counts of `hook-io.ts status --json`. `StatusCounts` there is this
@@ -133,8 +130,7 @@ export const outcomeOf = (ran: {
 }): RunOutcome => {
   const report = parseReport(ran.stdout)
   if (report !== null) return { kind: 'pin', report }
-  if (ran.exitCode === 0)
-    return { kind: 'failed', text: `${PREFIX}the status check wrote no report` }
+  if (ran.exitCode === 0) return { kind: 'failed', text: 'the status check wrote no report' }
   return { kind: 'failed', text: failureText({ exitCode: ran.exitCode, stderr: ran.stderr }) }
 }
 
@@ -207,10 +203,12 @@ const bracketText = (segment: Segment): string =>
 /**
  * The plain text for a surface that does not draw the prompt hint, where
  * the module pins it with `$.ui.status`. The engine puts the plugin name
- * before it, so it has no `gh: `. `undefined` when there is nothing to
- * show, which clears the pin.
+ * before it, so it has no `gh: `. The brackets come first. One bare `⚠️`
+ * follows when the report has problems, with no problem text. `undefined`
+ * when there is nothing to show, which clears the pin.
  */
 export const plainText = (report: Report): string | undefined => {
-  const parts = [...segmentsOf(report).map(bracketText), ...report.problems.map((p) => `⚠️ ${p}`)]
+  const parts = segmentsOf(report).map(bracketText)
+  if (report.problems.length > 0) parts.push('⚠️')
   return parts.length === 0 ? undefined : parts.join(' ')
 }

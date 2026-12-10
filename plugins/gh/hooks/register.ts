@@ -16,7 +16,10 @@
 // A `gh issue create` with no `--type` is refused when the repository defines
 // issue types. The module reads the types once for each repository in a
 // session, and keeps the answer in memory. A read that fails lets the call
-// through, and writes one log line for that repository.
+// through, and writes one line to the debug log for that repository.
+//
+// Each log line goes to the debug log (`{ to: 'debug' }`), not the
+// transcript. The engine puts the plugin name before each line.
 //
 // The module imports no `node:` module and no `src/lib/` copy (ADR 007,
 // ruling 6). Its decisions are in `src/status-pin.ts` and
@@ -62,8 +65,8 @@ interface Pin {
    *  read the counts before the change, so one more run follows it. Any
    *  number of such requests gives one more run. */
   again: boolean
-  /** True after a failed run was logged. A run that gives a report sets
-   *  it back, so each run of failures gets one log line. */
+  /** True after a failed run was logged to the debug log. A run that gives
+   *  a report sets it back, so each run of failures gets one log line. */
   logged: boolean
   /** True after the problems of a report were logged. A report with no
    *  problems sets it back, so each run of problems gets one log line. */
@@ -83,10 +86,10 @@ interface Pin {
 
 /**
  * Run `status --json` for `cwd` and draw its report. A failed run keeps
- * the last report, drawn dim, and logs once for each run of failures. A
- * report with problems draws dim, and logs once for each run of problems.
- * No hook waits on this call, so the `catch` turns a run that rejects
- * into a log line.
+ * the last report, drawn dim, and writes to the debug log once for each
+ * run of failures. A report with problems draws dim, and writes to the
+ * debug log once for each run of problems. No hook waits on this call, so
+ * the `catch` turns a run that rejects into a log line.
  */
 async function refresh($: EngineInterface, pin: Pin, cwd: string): Promise<void> {
   if (pin.running) {
@@ -112,7 +115,7 @@ async function refresh($: EngineInterface, pin: Pin, cwd: string): Promise<void>
       if (problems.length === 0) pin.problemsLogged = false
       else if (!pin.problemsLogged) {
         pin.problemsLogged = true
-        $.ui.log(`gh: ${problems.join('; ')}`)
+        $.ui.log(problems.join('; '), { to: 'debug' })
       }
       pin.stale = false
       pin.report = outcome.report
@@ -132,7 +135,8 @@ async function refresh($: EngineInterface, pin: Pin, cwd: string): Promise<void>
   }
 }
 
-/** Draw the row dim, and log `text` once for each run of failures. */
+/** Draw the row dim, and write `text` to the debug log once for each run
+ *  of failures. */
 function report($: EngineInterface, pin: Pin, text: string): void {
   if (!pin.stale) {
     pin.stale = true
@@ -140,7 +144,7 @@ function report($: EngineInterface, pin: Pin, text: string): void {
   }
   if (pin.logged) return
   pin.logged = true
-  $.ui.log(text)
+  $.ui.log(text, { to: 'debug' })
 }
 
 /** Refresh for the session's directory now. The directory is read again
@@ -158,7 +162,7 @@ async function refreshHere($: EngineInterface, pin: Pin): Promise<void> {
  * read, and each later call shares its answer. `repo` is the `-R` or
  * `--repo` value, or `undefined` for the session's directory. A read that
  * fails or times out is `unknown`, and stays so for the session: no second
- * read delays a call. That read writes one log line. A
+ * read delays a call. That read writes one line to the debug log. A
  * directory that cannot be read is `unknown`, is not kept, and writes no
  * line.
  */
@@ -176,7 +180,7 @@ async function readTypes(
         .run(typesArgv(repo), { cwd, timeoutMs: TYPES_TIMEOUT_MS })
         .then(typesOf, (): Types => 'unknown')
         .then((types) => {
-          if (types === 'unknown') $.ui.log(guardOffText(repo, cwd))
+          if (types === 'unknown') $.ui.log(guardOffText(repo, cwd), { to: 'debug' })
           return types
         })
       cache.set(key, read)

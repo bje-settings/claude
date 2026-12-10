@@ -74,18 +74,16 @@ it('does not refresh after any other command', () => {
 
 it('names the exit code and the first line of stderr for a failed exit', () => {
   expect(failureText({ exitCode: 2, stderr: 'usage: hook-io.ts\nmore\n' })).toBe(
-    'gh: the status check failed with exit 2: usage: hook-io.ts',
+    'the status check failed with exit 2: usage: hook-io.ts',
   )
-  expect(failureText({ exitCode: 1, stderr: '  \n' })).toBe(
-    'gh: the status check failed with exit 1',
-  )
+  expect(failureText({ exitCode: 1, stderr: '  \n' })).toBe('the status check failed with exit 1')
 })
 
 it('names the reason a run did not start', () => {
   expect(failureText({ error: new Error('spawn node ENOENT') })).toBe(
-    'gh: the status check could not run: spawn node ENOENT',
+    'the status check could not run: spawn node ENOENT',
   )
-  expect(failureText({ error: 'timed out' })).toBe('gh: the status check could not run: timed out')
+  expect(failureText({ error: 'timed out' })).toBe('the status check could not run: timed out')
 })
 
 it('refreshes every five minutes, and gives a run 15 seconds', () => {
@@ -162,7 +160,7 @@ it('fails an exit 0 that wrote no report', () => {
   for (const stdout of ['', 'gh: [behind]\n']) {
     expect(outcomeOf({ exitCode: 0, stdout, stderr: 'ignored\n' })).toEqual({
       kind: 'failed',
-      text: 'gh: the status check wrote no report',
+      text: 'the status check wrote no report',
     })
   }
 })
@@ -170,7 +168,7 @@ it('fails an exit 0 that wrote no report', () => {
 it('fails a run that exits non-zero with no report', () => {
   expect(outcomeOf({ exitCode: 1, stdout: '\n', stderr: 'Error: ENOENT\n    at x\n' })).toEqual({
     kind: 'failed',
-    text: 'gh: the status check failed with exit 1: Error: ENOENT',
+    text: 'the status check failed with exit 1: Error: ENOENT',
   })
 })
 
@@ -240,7 +238,7 @@ it('gives each kind a theme colour', () => {
 
 // --- plainText -----------------------------------------------------------------
 
-it('writes the brackets, then each problem, with no gh: prefix', () => {
+it('writes the brackets, then one bare warning, with no problem text', () => {
   expect(
     plainText(
       report(
@@ -248,13 +246,11 @@ it('writes the brackets, then each problem, with no gh: prefix', () => {
         { repos: 2, repository: null, problems: ['timed out', 'GitHub request failed'] },
       ),
     ),
-  ).toBe('[repos: 2] [behind] [✂️ 2] [🛡️ 3] ⚠️ timed out ⚠️ GitHub request failed')
+  ).toBe('[repos: 2] [behind] [✂️ 2] [🛡️ 3] ⚠️')
 })
 
-it('writes a problem alone when there is no count', () => {
-  expect(plainText(report({}, { problems: ['git not found on PATH'] }))).toBe(
-    '⚠️ git not found on PATH',
-  )
+it('writes the bare warning alone when there is no count', () => {
+  expect(plainText(report({}, { problems: ['git not found on PATH'] }))).toBe('⚠️')
 })
 
 it('clears the pin when there is nothing to show', () => {

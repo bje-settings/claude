@@ -200,4 +200,4 @@ export const typesKey = (repo: string | undefined, cwd: string): string =>
  *  for that repository, or for the session's directory, until the session
  *  ends (ruling 14 on #347). */
 export const guardOffText = (repo: string | undefined, cwd: string): string =>
-  `gh: issue type guard off for ${repo ?? cwd}: types read failed`
+  `issue type guard off for ${repo ?? cwd}: types read failed`
