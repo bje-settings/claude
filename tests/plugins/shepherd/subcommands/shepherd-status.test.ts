@@ -32,11 +32,10 @@ import {
   depPr,
   type GhServerOptions,
   type PullRequestRow,
-  type ReadRecord,
   readCost,
 } from '#harness/pulls.ts'
 import { createSandbox, type Sandbox } from '#harness/sandbox.ts'
-import { PULL_REQUEST_FIELDS } from '#shepherd/lib/gh.ts'
+import { PULL_REQUEST_FIELDS, PULL_REQUEST_LIST_FIELDS } from '#shepherd/lib/gh.ts'
 import { createOutput, type OutputStream } from '#shepherd/lib/streams.ts'
 import type { ShepherdContext } from '#shepherd/shepherd.ts'
 import { HELP, runShepherdStatus } from '#shepherd/subcommands/shepherd-status.ts'
@@ -1237,10 +1236,8 @@ const splitOf = (
   prs: PullRequestRow[],
   options: { readLimit?: number; fails?: readonly number[]; failure?: Error } = {},
 ) => {
-  const reads: ReadRecord[] = []
   const server = createGhServer({
     prs,
-    reads,
     ...(options.readLimit === undefined ? {} : { readLimit: options.readLimit }),
     replies: {
       viewRepository: REPOSITORY,
@@ -1258,10 +1255,7 @@ const splitOf = (
       return server.viewPullRequest(pull)
     },
   }
-  return drive((_sandbox, repo) => ({ argv: [repo, ...argv], gh })).then((result) => ({
-    ...result,
-    reads,
-  }))
+  return drive((_sandbox, repo) => ({ argv: [repo, ...argv], gh }))
 }
 
 // A listing of all 30 with every field costs more than this. The split read
@@ -1285,14 +1279,24 @@ it('succeeds on 30 open pull requests where a full-field listing of them would f
 })
 
 it('asks for mergeStateStatus on one pull request at most in each request', async () => {
-  const result = await splitOf([], THIRTY, { readLimit: LIMIT })
+  // Under this limit, a full read of two pull requests fails with a 502, and
+  // so does a listing that asks for `mergeStateStatus`. The cheap listing of
+  // four, and one full row, do not. On 30 rows no limit does both, so this
+  // run has four.
+  const four = [1, 2, 3, 4].map((number) => depPr(number, { auto: number % 2 === 0 }))
+  const listed = PULL_REQUEST_LIST_FIELDS.split(',')
+  const limit = readCost(FULL_FIELDS, 2) - 1
+  expect(readCost(listed, four.length)).toBeLessThanOrEqual(limit)
+  expect(readCost(FULL_FIELDS, 1)).toBeLessThanOrEqual(limit)
+  expect(readCost([...listed, 'mergeStateStatus'], four.length)).toBeGreaterThan(limit)
 
-  const heavy = result.reads.filter((read) => read.fields.includes('mergeStateStatus'))
-  expect(Math.max(...heavy.map((read) => read.rows))).toBe(1)
-  // The listing is the one read of all 30, and it holds no heavy field.
-  const listing = result.reads.filter((read) => read.endpoint === 'listPullRequests')
-  expect(listing.map((read) => read.rows)).toEqual([30])
-  expect(listing.some((read) => read.fields.includes('mergeStateStatus'))).toBe(false)
+  const result = await splitOf([], four, { readLimit: limit })
+
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual([2, 4])
+  expect(document.not_ready).toEqual([])
 })
 
 it.each([[[]], [['--all']]])(

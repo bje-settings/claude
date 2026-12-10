@@ -66,14 +66,6 @@ const FIELD_COST: Readonly<Record<string, number>> = { mergeStateStatus: 8, stat
 export const readCost = (fields: readonly string[], rows: number): number =>
   rows * fields.reduce((total, name) => total + (FIELD_COST[name] ?? 1), 0)
 
-/** One read the server answered or refused. `fields` is what the real client
- *  sends for that endpoint. */
-export interface ReadRecord {
-  readonly endpoint: 'listPullRequests' | 'viewPullRequest'
-  readonly fields: readonly string[]
-  readonly rows: number
-}
-
 /** The row, cut to the fields a listing holds. */
 const listed = (row: unknown): unknown =>
   typeof row === 'object' && row !== null
@@ -325,9 +317,6 @@ export interface GhServerOptions {
    *  fails with the 502 that GitHub answers when a request runs too long
    *  (#552). Left out, no read fails for its cost. */
   readonly readLimit?: number
-  /** Each `listPullRequests` and `viewPullRequest` read is pushed here, with
-   *  the fields and the rows it asked for. */
-  readonly reads?: ReadRecord[]
 }
 
 /**
@@ -447,10 +436,9 @@ export function createGhServer(options: GhServerOptions = {}): GhClient {
     return filtered(rowsFor('listPullRequests'), query)
   }
 
-  /** Records one read, then fails it when it costs more than the limit. A
-   *  GitHub request that runs too long answers 502 (#552). */
-  const read = (endpoint: ReadRecord['endpoint'], fields: readonly string[], rows: number) => {
-    options.reads?.push({ endpoint, fields, rows })
+  /** Fails a read that costs more than the limit. A GitHub request that runs
+   *  too long answers 502 (#552). `fields` is what the real client sends. */
+  const read = (fields: readonly string[], rows: number) => {
     if (options.readLimit !== undefined && readCost(fields, rows) > options.readLimit) {
       throw ghFails('HTTP 502: 502 Bad Gateway (https://api.github.com/graphql)')
     }
@@ -461,7 +449,7 @@ export function createGhServer(options: GhServerOptions = {}): GhClient {
 
     listPullRequests: async (query = {}) => {
       const answered = await answerListing(query)
-      read('listPullRequests', LIST_FIELD_NAMES, answered.length)
+      read(LIST_FIELD_NAMES, answered.length)
       return answered.map(listed)
     },
 
@@ -476,7 +464,7 @@ export function createGhServer(options: GhServerOptions = {}): GhClient {
     },
 
     viewPullRequest: async (pull) => {
-      read('viewPullRequest', VIEW_FIELD_NAMES, 1)
+      read(VIEW_FIELD_NAMES, 1)
       const sequenced = registered('viewPullRequest')
       if (sequenced !== undefined) return sequenced
       if (hasReply('viewPullRequest')) return base.viewPullRequest(pull)

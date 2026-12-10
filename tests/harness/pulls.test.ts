@@ -17,7 +17,6 @@ import {
   noPrs,
   type PullRequestRow,
   pr,
-  type ReadRecord,
   readCost,
   writePrs,
 } from '#harness/pulls.ts'
@@ -579,25 +578,24 @@ it('answers a read that costs exactly the limit', async () => {
   await expect(gh.listPullRequests({ state: 'open' })).resolves.toHaveLength(1)
 })
 
-it('fails a read over the limit with the 502 GitHub answers, and records every read', async () => {
-  const reads: ReadRecord[] = []
+it('fails a read over the limit with the 502 GitHub answers', async () => {
   const prs = Array.from({ length: 30 }, (_, index) => depPr(index + 1))
   // A full listing of 30 costs more than this. The cheap one, and a view of
   // one full row, cost less.
   const readLimit = readCost(FULL, 29)
   expect(readCost(FULL, 30)).toBeGreaterThan(readLimit)
-  const gh = createGhServer({ prs, readLimit, reads })
+  const gh = createGhServer({ prs, readLimit })
 
   await expect(gh.listPullRequests({ state: 'open' })).resolves.toHaveLength(30)
   await expect(gh.viewPullRequest({ pullRequest: 1 })).resolves.toMatchObject({ number: 1 })
-  expect(reads).toEqual([
-    { endpoint: 'listPullRequests', fields: LISTED, rows: 30 },
-    { endpoint: 'viewPullRequest', fields: FULL, rows: 1 },
-  ])
 
   const tight = createGhServer({ prs, readLimit: readCost(LISTED, 29) })
   await expect(tight.listPullRequests({ state: 'open' })).rejects.toBeInstanceOf(GhError)
   await expect(tight.listPullRequests({ state: 'open' })).rejects.toThrow('HTTP 502')
+  // A view asks for every field of one pull request, so a limit below that
+  // fails it too.
+  const narrow = createGhServer({ prs, readLimit: readCost(FULL, 1) - 1 })
+  await expect(narrow.viewPullRequest({ pullRequest: 1 })).rejects.toThrow('HTTP 502')
 })
 
 it('fails no read for its cost when no limit was set', async () => {
