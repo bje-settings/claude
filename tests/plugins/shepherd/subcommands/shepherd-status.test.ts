@@ -27,8 +27,16 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { type GhClient, type GhResults, ghFails } from '#harness/gh.ts'
 import { createGitFixtures } from '#harness/git.ts'
-import { createGhServer, depPr, type GhServerOptions, type PullRequestRow } from '#harness/pulls.ts'
+import {
+  createGhServer,
+  depPr,
+  type GhServerOptions,
+  type PullRequestRow,
+  type ReadRecord,
+  readCost,
+} from '#harness/pulls.ts'
 import { createSandbox, type Sandbox } from '#harness/sandbox.ts'
+import { PULL_REQUEST_FIELDS } from '#shepherd/lib/gh.ts'
 import { createOutput, type OutputStream } from '#shepherd/lib/streams.ts'
 import type { ShepherdContext } from '#shepherd/shepherd.ts'
 import { HELP, runShepherdStatus } from '#shepherd/subcommands/shepherd-status.ts'
@@ -1208,4 +1216,123 @@ it('reads no queue for a base that only a pull request left out uses', async () 
   const document = JSON.parse(result.stdout)
   expect(document.queue).toEqual({})
   expect(document.not_ready).toHaveLength(1)
+})
+
+// --- the split read (#552) -----------------------------------------------------
+
+const FULL_FIELDS = PULL_REQUEST_FIELDS.split(',')
+
+/** 30 open pull requests, with auto-merge on for 7 of them. Pull request 6
+ *  is the second of the seven. */
+const THIRTY = Array.from({ length: 30 }, (_unused, index) =>
+  depPr(index + 1, { auto: (index + 1) % 3 === 0 && index < 21 }),
+)
+const SEVEN = [3, 6, 9, 12, 15, 18, 21]
+
+/** A run over `prs`, where a read costs what its fields and rows say. A
+ *  read over `readLimit` fails with a 502. `viewed` is each number that
+ *  `viewPullRequest` was asked for, and `fails` the numbers whose read
+ *  throws `failure`. */
+const splitOf = (
+  argv: readonly string[],
+  prs: PullRequestRow[],
+  options: { readLimit?: number; fails?: readonly number[]; failure?: Error } = {},
+) => {
+  const reads: ReadRecord[] = []
+  const viewed: number[] = []
+  const server = createGhServer({
+    prs,
+    reads,
+    ...(options.readLimit === undefined ? {} : { readLimit: options.readLimit }),
+    replies: {
+      viewRepository: REPOSITORY,
+      listRuns: [],
+      mergeQueue: NO_QUEUE,
+      requiredReviews: rules(0),
+    },
+  })
+  const gh: GhClient = {
+    ...server,
+    viewPullRequest: async (pull) => {
+      viewed.push(pull.pullRequest)
+      if (options.fails?.includes(pull.pullRequest)) {
+        throw options.failure ?? ghFails('gh: HTTP 502')
+      }
+      return server.viewPullRequest(pull)
+    },
+  }
+  return drive((_sandbox, repo) => ({ argv: [repo, ...argv], gh })).then((result) => ({
+    ...result,
+    reads,
+    viewed,
+  }))
+}
+
+// A listing of all 30 with every field costs more than this. The split read
+// costs less on each request.
+const LIMIT = readCost(FULL_FIELDS, 29)
+
+it('succeeds on 30 open pull requests where a full-field listing of them would fail', async () => {
+  expect(readCost(FULL_FIELDS, THIRTY.length)).toBeGreaterThan(LIMIT)
+
+  const result = await splitOf([], THIRTY, { readLimit: LIMIT })
+
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual(SEVEN)
+  expect(document.not_ready).toEqual([])
+})
+
+it('asks for mergeStateStatus on one pull request at most in each request', async () => {
+  const result = await splitOf([], THIRTY, { readLimit: LIMIT })
+
+  const heavy = result.reads.filter((read) => read.fields.includes('mergeStateStatus'))
+  expect(Math.max(...heavy.map((read) => read.rows))).toBe(1)
+  // The listing is the one read of all 30, and it holds no heavy field.
+  const listing = result.reads.filter((read) => read.endpoint === 'listPullRequests')
+  expect(listing.map((read) => read.rows)).toEqual([30])
+  expect(listing.some((read) => read.fields.includes('mergeStateStatus'))).toBe(false)
+})
+
+it.each([[[]], [['--all']]])(
+  'puts a candidate that cannot be read in not_ready, and exits 0, with argv %j',
+  async (argv) => {
+    const result = await splitOf(argv, THIRTY, { fails: [6] })
+
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe('#6 could not be read: gh: HTTP 502\n')
+    const document = JSON.parse(result.stdout)
+    expect(numbers(document.targets)).toEqual(SEVEN.filter((number) => number !== 6))
+    expect(document.not_ready).toEqual([
+      {
+        number: 6,
+        title: 'build(deps): bump dep-6',
+        author: 'app/dependabot',
+        reasons: ['could not be read'],
+      },
+    ])
+  },
+)
+
+it('exits 3 for a read that fails with anything but a gh failure', async () => {
+  const result = await splitOf([], THIRTY, { fails: [6], failure: new Error('boom') })
+
+  expect(result.status).toBe(3)
+  expect(result.stdout).toBe('')
+  expect(result.stderr).toBe('shepherd.ts shepherd-status: internal error: Error: boom\n')
+})
+
+it('reads only the candidates that carry the label, on a label run', async () => {
+  const other = THIRTY.map((row) =>
+    SEVEN.slice(0, 3).includes(row.number as number)
+      ? row
+      : { ...row, labels: [{ name: 'other' }] },
+  )
+
+  const result = await splitOf(['dependencies'], other)
+
+  expect(result.status).toBe(0)
+  expect(result.viewed).toEqual([3, 6, 9])
+  expect(numbers(JSON.parse(result.stdout).targets)).toEqual([3, 6, 9])
 })

@@ -3,8 +3,8 @@ type: Reference
 description: How `shepherd.ts shepherd-status` reads one repository's open, auto-merge pull requests and its stacks into targets and a not-ready list, one label at most, with the merge queue of each base. It also shows each way it stops.
 stale_after: 2027-03-25
 generated:
-  by: claude-opus
-  at: 2026-10-21
+  by: claude-sonnet
+  at: 2026-12-09
 ---
 
 # shepherd-status flow
@@ -30,7 +30,7 @@ flowchart TD
     E -->|Yes| F{gh names the repository<br/>and its default branch?}
     F -->|gh not on PATH| Z3([gh is required, exit 1]):::stop
     F -->|No answer, or a name absent| Z4([could not resolve the repository, exit 1]):::stop
-    F -->|Yes| G{Open pull requests listed,<br/>narrowed to the label when one is given?}
+    F -->|Yes| G{Open pull requests listed with the cheap fields<br/>only, narrowed to the label when one is given?}
     G -->|No| Z5([could not list pull requests, exit 1]):::stop
     G -->|Yes| G2{Window of 500 full?}
     G2 -->|Yes| Z7([more than 500 open pull requests;<br/>use a label, exit 1]):::stop
@@ -42,14 +42,17 @@ flowchart TD
     L --> LS{A layer of an open stack?}
     LS -->|Yes| LO([Left out of the pull requests;<br/>its stack decides])
     LS -->|No| M{Auto-merge enabled?}
-    M -->|Yes| Q[Read the review rules of each base once;<br/>the threads of each PR whose base asks]
+    M -->|Yes| CR[Read the candidate in full,<br/>one pull request at a time]
     M -->|No| O([Left out; never enabled])
+    CR -->|Read| Q[Read the review rules of each base once;<br/>the threads of each PR whose base asks]
+    CR -->|Read fails| CF[stderr names the PR; not_ready with<br/>could not be read, with or without --all]
+    CF --> S1
     Q -->|A read fails| QF[stderr names the branch or the PR;<br/>the verdict rests on reviewDecision]
     QF --> R
     Q -->|Read| R{Without --all: needs an approval,<br/>or has unresolved review threads?}
     R -->|Yes| NR[not_ready, with its reasons]
     R -->|No, or --all| N[targets: merge-risk low, then no label,<br/>then medium, then high, then a band<br/>it does not know; oldest first in a band]
-    N --> S1[Read the open stacks; with a label, only a stack<br/>with an open layer that carries it]
+    N --> S1[Read the open stacks, each open layer in full; with a label,<br/>only a stack with an open layer that carries it]
     NR --> S1
     S1 -->|A stack or a layer cannot be read| S2[stderr names it; that stack is left out,<br/>never not ready]
     S1 -->|Read| S3{An open layer is a draft, or a closed entry,<br/>or a required check of the stack base failed,<br/>or without --all a layer needs an approval<br/>or has unresolved threads by the rules of the stack base?}
@@ -75,6 +78,12 @@ flowchart TD
 
     classDef stop fill:#fff3e0,stroke:#e65100,color:#000
 ```
+
+The listing holds no costly field, because GitHub stops a request that works out
+`mergeStateStatus` for many pull requests (#552). Each candidate is read by itself. A candidate
+that gh cannot read is no verdict about review, so it is not_ready and never a target. The run
+goes on, and the exit stays 0. The diagram draws the stacks after the candidates; the command
+reads them first, so that a layer is never read twice.
 
 A run list that gh cannot read is not a failure: the wait bound falls back to 300 seconds. A
 pull request list that gh cannot read is exit 1, because it says nothing about how many there

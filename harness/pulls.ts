@@ -36,6 +36,7 @@
 // below point to what they held at `cd0d515`, kept because they say where
 // each rule came from.
 
+import { PULL_REQUEST_FIELDS, PULL_REQUEST_LIST_FIELDS } from '../lib/gh.ts'
 import {
   createGhMock,
   type GhClient,
@@ -47,6 +48,37 @@ import {
   type PullRequestQuery,
   type PullRequestStack,
 } from './gh.ts'
+
+/** The fields `listPullRequests` answers with. The real client sends this
+ *  list, so a row from the listing never holds another field. A test then
+ *  cannot pass with a full row that gh would not have answered with (#552). */
+const LIST_FIELD_NAMES = PULL_REQUEST_LIST_FIELDS.split(',')
+const VIEW_FIELD_NAMES = PULL_REQUEST_FIELDS.split(',')
+const LIST_FIELDS: ReadonlySet<string> = new Set(LIST_FIELD_NAMES)
+
+/** What it costs GitHub to read one field of one pull request, in arbitrary
+ *  units. `mergeStateStatus` is worked out again on each read, and it takes
+ *  most of the time of a full listing (the table of #552). A field not named
+ *  here costs 1. */
+const FIELD_COST: Readonly<Record<string, number>> = { mergeStateStatus: 8, statusCheckRollup: 3 }
+
+/** The cost of reading `fields` on `rows` pull requests. It grows with both. */
+export const readCost = (fields: readonly string[], rows: number): number =>
+  rows * fields.reduce((total, name) => total + (FIELD_COST[name] ?? 1), 0)
+
+/** One read the server answered or refused. `fields` is what the real client
+ *  sends for that endpoint. */
+export interface ReadRecord {
+  readonly endpoint: 'listPullRequests' | 'viewPullRequest'
+  readonly fields: readonly string[]
+  readonly rows: number
+}
+
+/** The row, cut to the fields a listing holds. */
+const listed = (row: unknown): unknown =>
+  typeof row === 'object' && row !== null
+    ? Object.fromEntries(Object.entries(row).filter(([name]) => LIST_FIELDS.has(name)))
+    : row
 
 /** One row of a canned pull-request set: whatever fields the test gives
  *  it. This is what `gh --json` answers with. It uses `unknown`, not a
@@ -289,6 +321,13 @@ export interface GhServerOptions {
    *  `GH_FIXTURE_FAIL_HEAD`. A bulk window can still be answered, while the
    *  per-branch question is not. */
   readonly failHead?: Error
+  /** The most a single read may cost (see {@link readCost}). A read over it
+   *  fails with the 502 that GitHub answers when a request runs too long
+   *  (#552). Left out, no read fails for its cost. */
+  readonly readLimit?: number
+  /** Each `listPullRequests` and `viewPullRequest` read is pushed here, with
+   *  the fields and the rows it asked for. */
+  readonly reads?: ReadRecord[]
 }
 
 /**
@@ -399,15 +438,31 @@ export function createGhServer(options: GhServerOptions = {}): GhClient {
    *  wants only once the pull-request set has had its turn. */
   const hasReply = (endpoint: GhEndpoint): boolean => options.replies?.[endpoint] !== undefined
 
+  /** The rows of the listing before they are cut to the listing's fields. */
+  const answerListing = async (query: PullRequestQuery): Promise<readonly unknown[]> => {
+    const sequenced = registered('listPullRequests')
+    if (sequenced !== undefined) return sequenced
+    if (hasReply('listPullRequests')) return base.listPullRequests(query)
+    headMayFail(query.head)
+    return filtered(rowsFor('listPullRequests'), query)
+  }
+
+  /** Records one read, then fails it when it costs more than the limit. A
+   *  GitHub request that runs too long answers 502 (#552). */
+  const read = (endpoint: ReadRecord['endpoint'], fields: readonly string[], rows: number) => {
+    options.reads?.push({ endpoint, fields, rows })
+    if (options.readLimit !== undefined && readCost(fields, rows) > options.readLimit) {
+      throw ghFails('HTTP 502: 502 Bad Gateway (https://api.github.com/graphql)')
+    }
+  }
+
   return {
     ...base,
 
     listPullRequests: async (query = {}) => {
-      const sequenced = registered('listPullRequests')
-      if (sequenced !== undefined) return sequenced
-      if (hasReply('listPullRequests')) return base.listPullRequests(query)
-      headMayFail(query.head)
-      return [...filtered(rowsFor('listPullRequests'), query)]
+      const answered = await answerListing(query)
+      read('listPullRequests', LIST_FIELD_NAMES, answered.length)
+      return answered.map(listed)
     },
 
     listMergedPullRequests: async (query: MergedPullRequestQuery) => {
@@ -421,6 +476,7 @@ export function createGhServer(options: GhServerOptions = {}): GhClient {
     },
 
     viewPullRequest: async (pull) => {
+      read('viewPullRequest', VIEW_FIELD_NAMES, 1)
       const sequenced = registered('viewPullRequest')
       if (sequenced !== undefined) return sequenced
       if (hasReply('viewPullRequest')) return base.viewPullRequest(pull)
