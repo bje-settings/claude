@@ -97,19 +97,25 @@ const serve = (
   return { ...server, requiredReviews: async ({ branch }) => rules(branch) }
 }
 
-/** `gh`, where `viewPullRequest` records each number it is asked for, and
- *  fails for `failing` with a gh error. */
+/** `gh`, where `viewPullRequest` fails with a gh error for `failing`. With
+ *  `once`, a second read of the same pull request fails too. */
 const readingEach = (
   gh: GhClient,
-  options: { viewed?: number[]; failing?: number } = {},
-): GhClient => ({
-  ...gh,
-  viewPullRequest: async (pull) => {
-    options.viewed?.push(pull.pullRequest)
-    if (pull.pullRequest === options.failing) throw ghFails('gh: HTTP 502')
-    return gh.viewPullRequest(pull)
-  },
-})
+  options: { failing?: number; once?: boolean } = {},
+): GhClient => {
+  const read = new Set<number>()
+  return {
+    ...gh,
+    viewPullRequest: async (pull) => {
+      const again = read.has(pull.pullRequest)
+      read.add(pull.pullRequest)
+      if (pull.pullRequest === options.failing || (options.once === true && again)) {
+        throw ghFails('gh: HTTP 502')
+      }
+      return gh.viewPullRequest(pull)
+    },
+  }
+}
 
 /** Unresolved threads on #471 alone. */
 const threadsOn471 = (gh: GhClient): GhClient => ({
@@ -326,12 +332,12 @@ it('reads each open layer in full, once, even when the layer is marked for auto-
   // The listing is cheap (#552), so a layer is read in full with its stack.
   // A layer of a stack that was read is no candidate, so it is not read a
   // second time.
-  const viewed: number[] = []
+  // A second read of a layer fails, and would show on stderr.
   const prs = [layer(470, { autoMergeRequest: {} }), layer(471, { autoMergeRequest: {} })]
 
-  const ran = await status(readingEach(serve(prs), { viewed }))
+  const ran = await status(readingEach(serve(prs), { once: true }))
 
-  expect(viewed).toEqual([470, 471])
+  expect(ran.stderr).toBe('')
   expect(ran.document.targets).toEqual([TARGET])
   expect(ran.document.not_ready).toEqual([])
 })

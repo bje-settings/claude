@@ -1230,16 +1230,14 @@ const THIRTY = Array.from({ length: 30 }, (_unused, index) =>
 const SEVEN = [3, 6, 9, 12, 15, 18, 21]
 
 /** A run over `prs`, where a read costs what its fields and rows say. A
- *  read over `readLimit` fails with a 502. `viewed` is each number that
- *  `viewPullRequest` was asked for, and `fails` the numbers whose read
- *  throws `failure`. */
+ *  read over `readLimit` fails with a 502. `fails` holds the numbers whose
+ *  read throws `failure`. */
 const splitOf = (
   argv: readonly string[],
   prs: PullRequestRow[],
   options: { readLimit?: number; fails?: readonly number[]; failure?: Error } = {},
 ) => {
   const reads: ReadRecord[] = []
-  const viewed: number[] = []
   const server = createGhServer({
     prs,
     reads,
@@ -1254,7 +1252,6 @@ const splitOf = (
   const gh: GhClient = {
     ...server,
     viewPullRequest: async (pull) => {
-      viewed.push(pull.pullRequest)
       if (options.fails?.includes(pull.pullRequest)) {
         throw options.failure ?? ghFails('gh: HTTP 502')
       }
@@ -1264,7 +1261,6 @@ const splitOf = (
   return drive((_sandbox, repo) => ({ argv: [repo, ...argv], gh })).then((result) => ({
     ...result,
     reads,
-    viewed,
   }))
 }
 
@@ -1275,7 +1271,11 @@ const LIMIT = readCost(FULL_FIELDS, 29)
 it('succeeds on 30 open pull requests where a full-field listing of them would fail', async () => {
   expect(readCost(FULL_FIELDS, THIRTY.length)).toBeGreaterThan(LIMIT)
 
-  const result = await splitOf([], THIRTY, { readLimit: LIMIT })
+  // A read of a pull request that is no candidate fails. A run that read one
+  // would put it in `not_ready`, and name it on stderr.
+  const others = THIRTY.map((row) => row.number as number).filter((n) => !SEVEN.includes(n))
+
+  const result = await splitOf([], THIRTY, { readLimit: LIMIT, fails: others })
 
   expect(result.status).toBe(0)
   expect(result.stderr).toBe('')
@@ -1324,15 +1324,21 @@ it('exits 3 for a read that fails with anything but a gh failure', async () => {
 })
 
 it('reads only the candidates that carry the label, on a label run', async () => {
-  const other = THIRTY.map((row) =>
-    SEVEN.slice(0, 3).includes(row.number as number)
-      ? row
-      : { ...row, labels: [{ name: 'other' }] },
-  )
+  // #1 carries the label with no auto-merge, and #2 is a draft with it. A
+  // read of either, or of a pull request without the label, fails.
+  const other = THIRTY.map((row) => {
+    const number = row.number as number
+    if (number === 2) return depPr(2, { draft: true })
+    if (number === 1 || SEVEN.slice(0, 3).includes(number)) return row
+    return { ...row, labels: [{ name: 'other' }] }
+  })
+  const fails = other.map((row) => row.number as number).filter((n) => ![3, 6, 9].includes(n))
 
-  const result = await splitOf(['dependencies'], other)
+  const result = await splitOf(['dependencies'], other, { fails })
 
   expect(result.status).toBe(0)
-  expect(result.viewed).toEqual([3, 6, 9])
-  expect(numbers(JSON.parse(result.stdout).targets)).toEqual([3, 6, 9])
+  expect(result.stderr).toBe('')
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual([3, 6, 9])
+  expect(document.not_ready).toEqual([])
 })

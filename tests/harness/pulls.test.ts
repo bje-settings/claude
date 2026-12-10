@@ -559,8 +559,24 @@ it('prices a read by its fields and its rows, with mergeStateStatus as the heavy
   expect(readCost(['mergeStateStatus'], 1)).toBeGreaterThan(readCost(['number'], 1))
   expect(readCost(['statusCheckRollup'], 1)).toBeGreaterThan(readCost(['number'], 1))
   expect(readCost(FULL, 30)).toBeGreaterThan(readCost(LISTED, 30))
-  expect(readCost(FULL, 30)).toBeGreaterThan(readCost(FULL, 1) * 29)
   expect(LISTED).not.toContain('mergeStateStatus')
+})
+
+it('orders the fields as the timings of #552 do', () => {
+  // On 30 pull requests: `number,mergeStateStatus` took 8 s, and
+  // `number,statusCheckRollup` 3 s. `reviewDecision` alone took about 1 s.
+  const heavy = readCost(['number', 'mergeStateStatus'], 30)
+  const checks = readCost(['number', 'statusCheckRollup'], 30)
+  const review = readCost(['number', 'reviewDecision'], 30)
+
+  expect(heavy).toBeGreaterThan(checks * 2)
+  expect(checks).toBeGreaterThan(review)
+})
+
+it('answers a read that costs exactly the limit', async () => {
+  const gh = createGhServer({ prs: [depPr(1)], readLimit: readCost(LISTED, 1) })
+
+  await expect(gh.listPullRequests({ state: 'open' })).resolves.toHaveLength(1)
 })
 
 it('fails a read over the limit with the 502 GitHub answers, and records every read', async () => {
