@@ -513,7 +513,8 @@ export interface RepositoryStatus {
 /** What each endpoint answers with. One entry per operation, so the reply map
  *  and the client cannot drift apart. */
 export interface GhResults {
-  /** Pull requests that match the query, projected as JSON rows. */
+  /** Pull requests that match the query, as rows of the cheap listing fields.
+   *  `viewPullRequest` reads the rest of one pull request. */
   listPullRequests: unknown[]
   /** Merged pull requests, as `lib/prs.py` reads them. */
   listMergedPullRequests: unknown[]
@@ -1222,7 +1223,9 @@ export interface GhClientOptions {
 
 /**
  * The `--json` field lists, taken from the scripts that ask for them today.
- * `PULL_REQUEST_FIELDS` matches `plugins/gh/scripts/lib/shepherd.py`'s
+ * `PULL_REQUEST_FIELDS` is what `viewPullRequest` reads, one pull request at
+ * a time. `PULL_REQUEST_LIST_FIELDS` is what `listPullRequests` reads, and it
+ * holds none of the costly fields. The first matches `plugins/gh/scripts/lib/shepherd.py`'s
  * `PR_FIELDS`: `gh-shepherd-pr.py`'s `read_pr` and `gh-shepherd-status.py`'s
  * pull-request query both ask for exactly this list, plus `baseRefName` and
  * `reviews`. `shepherd-pr` compares the head with that base (#460). The
@@ -1241,10 +1244,18 @@ export interface GhClientOptions {
  * `readFailedRunLog`, the next endpoint in this same interface. It also adds
  * `headSha`: `shepherd-status` keeps the longest run of each head (#463).
  */
-const PULL_REQUEST_FIELDS =
+export const PULL_REQUEST_FIELDS =
   'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,' +
   'headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,' +
   'reviews,headRefName,isCrossRepository,updatedAt'
+/** The fields of a pull request listing. GitHub works out `mergeStateStatus`
+ *  on each read, so a listing that asks for it times out on a repository
+ *  with many open pull requests (#552). The listing holds only what picks the
+ *  pull requests to read in full, and what names a pull request that cannot
+ *  be read. `viewPullRequest` sends `PULL_REQUEST_FIELDS` for one. */
+export const PULL_REQUEST_LIST_FIELDS =
+  'number,title,author,isDraft,labels,autoMergeRequest,baseRefName,headRefName,' +
+  'isCrossRepository,createdAt,state'
 const MERGED_PULL_REQUEST_FIELDS = 'headRefName,headRefOid,isCrossRepository,number,mergeCommit'
 const REPOSITORY_FIELDS = 'nameWithOwner,defaultBranchRef'
 const RUN_FIELDS = 'databaseId,status,conclusion,createdAt,updatedAt,headSha'
@@ -3164,7 +3175,7 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
         ...filter('label', query.label),
         ...filter('limit', query.limit),
         '--json',
-        PULL_REQUEST_FIELDS,
+        PULL_REQUEST_LIST_FIELDS,
       ]
       return rows(await succeeded(args), 'gh pr list')
     },
