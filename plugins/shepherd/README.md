@@ -312,6 +312,38 @@ run. Either way, the reason is on stderr. Exit **2** means the command refused t
 The gh plugin's `sync` answers 2 where `discover` answers 1 on the same states. So a skill that runs both must
 read each status against its own command.
 
+## Permissions
+
+The `shepherd-prs` agent runs `shepherd.ts` through Bash, one call for each action. The
+`allowed-tools` of `/shepherd:merge` reaches the skill's session only. It does not reach the
+agent. A plugin agent also ignores `permissionMode`. In auto mode, the classifier then judges the
+agent's calls alone. It can refuse the first write (`rebase`) in a repository that your
+`autoMode.environment` does not list as trusted (#487).
+
+A `PreToolUse` hook allows the call at the hook layer. It allows a call only when all of these
+are true:
+
+- the tool is Bash;
+- `agent_type` is `shepherd:shepherd-prs`;
+- the command starts with `node "<plugin root>/scripts/shepherd.ts" `, where the plugin root is
+  the root of this plugin;
+- the rest holds only plain words or double-quoted words, split by single spaces. A quoted word
+  can hold spaces, such as a repository path. No `;`, `&`, `|`, `<`, `>`, `$`, backtick,
+  parenthesis, backslash, glob character or newline is allowed.
+
+For every other call the hook writes nothing, and the permission rules decide as before. Your
+deny and ask rules still apply to a call that the hook allows. The hook does not change a call of
+the main conversation or of another agent.
+
+When the agent still meets a denial, it stops and reports it. Add a rule to `permissions.allow` in
+`~/.claude/settings.json`. Scope it to the installed `shepherd.ts`, and no wider. The plugin is
+installed in `~/.claude/plugins/cache/<marketplace>/shepherd/<version>/`, so a `*` stands for the
+version:
+
+```json
+"Bash(node \"/Users/<you>/.claude/plugins/cache/bje/shepherd/*/scripts/shepherd.ts\" *)"
+```
+
 ## Session start hook
 
 When a session starts, resumes, clears, or compacts, the hook checks that git, the GitHub CLI and
