@@ -109,8 +109,8 @@ async function refresh($: EngineInterface, pin: Pin, cwd: string): Promise<void>
     if (outcome.kind === 'pin') {
       const { problems } = outcome.report
       // A report with problems draws dim, with no problem row. The
-      // problems go to the log, once for each run of problems. A failed
-      // run has its own log line, so neither hides the other.
+      // problems go to the debug log, once for each run of problems. A
+      // failed run has its own log line, so neither hides the other.
       pin.logged = false
       if (problems.length === 0) pin.problemsLogged = false
       else if (!pin.problemsLogged) {
