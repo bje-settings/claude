@@ -199,22 +199,16 @@ interface Failure {
   readonly cause: string | null
 }
 
-/** The longest cause a problem line shows, in characters. */
-const CAUSE_LIMIT = 80
-
 /**
  * A short form of `cause`. It is the first line, with no `remote: `,
- * `fatal: ` or `gh: ` at the start. It stops at the first sentence end, and
- * has at most {@link CAUSE_LIMIT} characters. `; ` is a sentence end too,
- * because `lib/gh.ts` joins the reasons of its batches with it.
+ * `fatal: ` or `gh: ` at the start, and no space or CR at the end. It is
+ * not cut, because a cut hides the cause.
  */
 const shortCause = (cause: string): string => {
-  // A split with a limit of 1 gives the text before the first match, or
-  // all of the text when there is no match.
+  // A split with a limit of 1 gives the text before the first newline, or
+  // all of the text when there is none.
   const first = cause.trim().split('\n', 1).join('')
-  const bare = first.replace(/^(?:remote|fatal|gh): /, '')
-  const sentence = bare.split(/[.;] /, 1).join('')
-  return Array.from(sentence).slice(0, CAUSE_LIMIT).join('').trimEnd()
+  return first.replace(/^(?:remote|fatal|gh): /, '').trimEnd()
 }
 
 /**

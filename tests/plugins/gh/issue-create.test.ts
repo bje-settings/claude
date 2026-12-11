@@ -257,8 +257,8 @@ describe('constants', () => {
   })
 
   it('names the repository, else the directory, in the guard-off line', () => {
-    expect(guardOffText('o/r', '/w')).toBe('gh: issue type guard off for o/r: types read failed')
-    expect(guardOffText(undefined, '/w')).toBe('gh: issue type guard off for /w: types read failed')
+    expect(guardOffText('o/r', '/w')).toBe('issue type guard off for o/r: types read failed')
+    expect(guardOffText(undefined, '/w')).toBe('issue type guard off for /w: types read failed')
   })
 
   it('names the skill in the deny reason, and bounds the read at 5 s', () => {

@@ -307,7 +307,7 @@ const CASES: readonly Case[] = [
         env: { ...rig.sandbox.env, PATH: BAD_TOKEN(rig) },
       }
     },
-    line: 'gh: [repos: 3] [🛡️ 1]\ngh: ⚠️ fetch failed in 3 repos: Invalid username or token',
+    line: 'gh: [repos: 3] [🛡️ 1]\ngh: ⚠️ fetch failed in 3 repos: Invalid username or token. Password authentication is not supported.',
     failures: 3,
   },
   {
@@ -317,7 +317,7 @@ const CASES: readonly Case[] = [
       gh: answering({ 'acme/widgets': side() }),
       env: { ...rig.sandbox.env, PATH: BAD_TOKEN(rig) },
     }),
-    line: 'gh: ⚠️ fetch failed: Invalid username or token',
+    line: 'gh: ⚠️ fetch failed: Invalid username or token. Password authentication is not supported.',
     failures: 1,
   },
   {
