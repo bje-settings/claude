@@ -54,7 +54,7 @@ Runs a round, or continues one, to reviewed draft pull requests. Nothing merges.
 | --- | --- |
 | `/workstreams:start milestone 4` (an example milestone; a bare `4` works too) | The sweep and the question phase, if the round has no plan yet. Then a layer at a time, each reviewed to `done`, then the round end. |
 | `/workstreams:start issues 12 13` (example issues) | The same, for those issues alone. |
-| `/workstreams:start any LSP related issue` (an example focus) | `start` resolves the words to the full issue list with `gh issue list`. It filters with key words, `--label` or `--type`. An empty set is a stop. It ranks the set by the person's criterion and shows it. Then it runs the `issues` scope. The sweep gets the ordered list and a target size: 3 to 5, or the number the person gave. |
+| `/workstreams:start any LSP related issue` (an example focus) | `start` resolves the words to the full issue list with `gh issue list`. It filters with key words, `--label` or `--type`. An empty set is a stop. It ranks the set by the person's criterion and shows it. Then it runs the `issues` scope. When the set is larger than the target, it says so first: the set size, the target, and how many issues the walk will not reach. It offers a narrower scope: a label, an issue type, a creation date range, or a milestone. The sweep gets the ordered list and a target size. The target is 30 for a scope that selects every open issue (the `gh issue list --limit` default), and 3 to 5 for a filtered scope. The number the person gave replaces either target. |
 | `/workstreams:start` | The same, over every milestone with open issues. With a round in flight, it asks first: continue that round, or start a new one. |
 | `/workstreams:start pr 260` (an example number) | The review loop on that one pull request, to `done`. No sweep and no plan. |
 
@@ -223,7 +223,8 @@ request to merge, or a layer stacks on it.
 With an ordered list and a target size from `start`, the sweep walks the list in that
 order. It reads, maps and checks each issue it reaches. It stops when it keeps the target
 number of issues, or at the end of the list. A stop gives the size of the set and how many
-issues it deferred for needed code.
+issues it deferred for needed code. The report names the unblocked issues the walk did not
+reach, so a later round can start from them.
 
 It is `user-invocable: false`. `/workstreams:start` invokes it when a round has no plan
 yet, with a milestone, issue numbers, or no scope. With no scope, `start` also names the

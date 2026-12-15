@@ -18,8 +18,13 @@ Scope: $ARGUMENTS.
   `--search "<key words>"`, `--label <label>` or `--type <issue type>`. Search with the key
   words only: GitHub matches every word. An empty set is a stop. Rank the set by the
   person's criterion: labels, issue type, or a size or effort field if one exists. Show the
-  ranked set. Then run the `issues` scope on its numbers. Give `/workstreams:sweep` the
-  ordered list and the target size: 3 to 5, or the number the person gave.
+  ranked set. When the set is larger than the target, say so there, before the sweep: the
+  size of the set, the target, and how many issues the walk will not reach. Offer a narrower
+  scope: `--label`, `--type`, `--search "created:<range>"`, or a milestone. Then run the
+  `issues` scope on its numbers. Give `/workstreams:sweep` the ordered list and the target
+  size. A scope that selects every open issue (`all`, `all open issues`, `everything`) has a
+  target of 30, the default `--limit` of `gh issue list` (gh 2.102.0). A filtered scope,
+  such as `all bugs`, has 3 to 5. The number the person gave replaces either target.
 
 For other words, and a bare number that names no milestone, judge what the person asked.
 Check each number with `gh issue view`, `gh pr view` or the milestones that `sweep`

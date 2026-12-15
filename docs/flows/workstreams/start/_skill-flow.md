@@ -17,7 +17,7 @@ flowchart TD
     A{argument?} -->|free words| FW[Resolve them to the full issue list with gh issue list:<br/>key words, label or issue type]
     FW --> FW1{set empty?}
     FW1 -->|Yes| FW2([Stop: no issue matches]):::stop
-    FW1 -->|No| FW3[Rank the set by the person's criterion; show it.<br/>The sweep walks the ordered list to the target size, 3 to 5 by default]
+    FW1 -->|No| FW3[Rank the set by the person's criterion; show it.<br/>When the set is larger than the target, say so: set size, target, issues not reached, narrower scopes.<br/>The sweep walks the ordered list to the target size: 30 for an all scope, 3 to 5 for a filtered scope]
     FW3 --> B
     A -->|pr n| P1[That pull request is the whole round]
     P1 --> P0{its state: merged or closed?}

@@ -129,7 +129,8 @@ size (step 1, the walk).
 
 7. Report five things:
 
-   1. The unblocked set, with what each issue is. After a walk, the issues it kept.
+   1. The unblocked set, with what each issue is. After a walk, the issues it kept, and the
+      numbers of the unblocked issues it did not reach.
    2. The stream shape, with the argument for it.
    3. What the round unlocks once it lands, from each issue's own `unlocks`.
    4. How many issues are blocked, and their numbers.

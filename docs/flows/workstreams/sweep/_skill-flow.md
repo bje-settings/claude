@@ -66,7 +66,7 @@ flowchart TD
     S --> T{hidden dependencies checked against the code?}
     T -->|No| T1[Check them; the last one stated from bodies alone was wrong]
     T1 --> S
-    T -->|Yes| U([Report: unblocked set, shape, what unlocks, blocked count,<br/>each overlap and possible overlap, and each issue deferred for needed code;<br/>when start invoked the sweep, start goes on to question in the same turn])
+    T -->|Yes| U([Report: unblocked set, issues the walk did not reach, shape, what unlocks, blocked count,<br/>each overlap and possible overlap, and each issue deferred for needed code;<br/>when start invoked the sweep, start goes on to question in the same turn])
 
     classDef stop fill:#fff3e0,stroke:#e65100,color:#000
     classDef pause fill:#e3f2fd,stroke:#0d47a1,color:#000
