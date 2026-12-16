@@ -1103,7 +1103,10 @@ describe('unreadableBlock', () => {
 
   it('does not hold when any one of the three facts is different', () => {
     expect(unreadableBlock(blocked())).toBe(false)
+    expect(unreadableBlock(blocked({ checks: { ...passed, state: 'failed' } }))).toBe(false)
     expect(unreadableBlock(blocked({ checks: passed, approval: 'not_required' }))).toBe(false)
+    expect(unreadableBlock(blocked({ checks: passed, approval: 'missing' }))).toBe(false)
+    expect(unreadableBlock(blocked({ checks: passed, approval: null }))).toBe(false)
     expect(unreadableBlock(blocked({ checks: passed, threads: 'not_required' }))).toBe(false)
     expect(unreadableBlock(blocked({ checks: passed, threads: null }))).toBe(false)
   })

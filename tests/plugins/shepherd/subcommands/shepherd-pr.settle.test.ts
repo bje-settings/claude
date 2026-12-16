@@ -180,6 +180,34 @@ it('keeps the reason of a blocking review decision, and reads no rules for it', 
   )
 })
 
+it('words the blocked reason from the newest read, not the first one', async () => {
+  // The first read has no review decision. The second read has one, and it
+  // ends the loop. A reason from the first read would read the rules, and
+  // name the block unreadable.
+  const result = await drive((sandbox, repo) => ({
+    argv: [repo, '1', 'settle'],
+    env: settleEnv(sandbox, '8'),
+    gh: createGhServer({
+      replies: {
+        viewRepository: REPOSITORY,
+        requiredReviews: OWNER_RULE,
+        viewPullRequestDetail: threadsOf(0),
+      },
+      sequences: {
+        viewPullRequest: [
+          { ...ownerBlocked(), mergeStateStatus: 'CLEAN' },
+          ownerBlocked('REVIEW_REQUIRED'),
+        ],
+      },
+    }),
+  }))
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe(
+    'auto-merge cannot fire: mergeStateStatus is BLOCKED and reviewDecision is REVIEW_REQUIRED',
+  )
+})
+
 it('blocks rather than rechecks when a review is required on a base that moved', async () => {
   // This tests precedence, which nothing else asserts. A RECHECK merge state
   // and a required review together must answer `blocked`. If the code
