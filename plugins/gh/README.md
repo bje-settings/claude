@@ -145,6 +145,16 @@ replaced value on a `Replaced:` line. A failed write stops the skill, and the re
 what is set. Each run ends with an `Issues opened:` list, also in a subagent, so you see each
 issue that the model filed on its own. Close an unwanted one as not planned.
 
+The skill runs each write as its own Bash call. In auto mode, the classifier can still refuse
+a write. A matching allow rule resolves before the classifier, so add one to `permissions.allow`
+in `~/.claude/settings.json` or `.claude/settings.json`: `Bash(gh issue create *)`, and
+`Bash(gh issue edit *)` for edits. The rule does not match a chained command. The classifier
+trusts the working repository and its configured remotes. For another repository, add it to
+`autoMode.environment` in `~/.claude/settings.json`. The classifier does not read `autoMode`
+from `.claude/settings.json` or `.claude/settings.local.json`. See
+[permission modes](https://code.claude.com/docs/en/permission-modes) and
+[configure auto mode](https://code.claude.com/docs/en/auto-mode-config).
+
 An issue can go to a repository of a different owner than the work that gave it context.
 Then the issue names none of that source's repositories, numbers, paths or URLs. A comment on
 a duplicate follows the same rule. The skill compares owner names only, with no API call. Two
