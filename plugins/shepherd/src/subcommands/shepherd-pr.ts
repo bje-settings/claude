@@ -423,7 +423,8 @@ cannot make it act on the wrong pull request.
             CHANGES_REQUESTED on one), naming the fields it read. A BLOCKED
             merge state with checks passed, approval met and threads
             resolved says "blocked by a ruleset requirement shepherd cannot
-            read". Only a blocked verdict reads the rules and threads; \`changed\`
+            read". Only a BLOCKED merge state with no blocking
+            reviewDecision reads the rules and threads. It gives \`changed\`
             when the merge state moved to BEHIND or DIRTY, so the caller
             decides again; \`open\` when the bound passed with GitHub saying
             nothing either way. \`waited\` is measured, and \`reads_ok\`,

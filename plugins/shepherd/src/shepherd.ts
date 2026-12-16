@@ -781,7 +781,7 @@ export const ciSeconds = (runs: unknown): number => {
   return median === undefined ? DEFAULT_CI_SECONDS : median
 }
 
-/** Why `shepherd-status` leaves a pull request out (ruling 10 on #465). */
+/** Why `shepherd-status` leaves a pull request out (ruling 10 on #465, and #567). */
 export const NEEDS_APPROVAL = 'needs an approval'
 export const UNRESOLVED_THREADS = 'has unresolved review threads'
 /** A team review request can be a code owner review that GitHub still waits
