@@ -784,12 +784,43 @@ export const ciSeconds = (runs: unknown): number => {
 /** Why `shepherd-status` leaves a pull request out (ruling 10 on #465). */
 export const NEEDS_APPROVAL = 'needs an approval'
 export const UNRESOLVED_THREADS = 'has unresolved review threads'
+/** A team review request can be a code owner review that GitHub still waits
+ *  for (#567). */
+export const TEAM_REVIEW = 'has a pending team review request'
 /** A failed read says nothing about review, so `--all` does not hide it (#552). */
 export const COULD_NOT_BE_READ = 'could not be read'
 export type NotReadyReason =
   | typeof NEEDS_APPROVAL
   | typeof UNRESOLVED_THREADS
+  | typeof TEAM_REVIEW
   | typeof COULD_NOT_BE_READ
+
+/**
+ * Whether `reviewRequests` holds a team. gh gives a team request the
+ * `__typename` `Team`, and a user request the `__typename` `User` (#567).
+ * This reads no CODEOWNERS file and no team membership. A field that is
+ * absent, or not a list, holds no team.
+ */
+export const hasTeamRequest = (pull: unknown): boolean => {
+  const requests = field(pull, 'reviewRequests')
+  return (
+    Array.isArray(requests) &&
+    requests.some((request) => asText(field(request, '__typename')) === 'Team')
+  )
+}
+
+/** The reason for a BLOCKED merge state that shepherd has no cause for
+ *  (#567). */
+export const UNREADABLE_BLOCK = 'blocked by a ruleset requirement shepherd cannot read'
+
+/**
+ * Whether a BLOCKED pull request has no cause that shepherd can read. The
+ * checks passed, the approval is `met`, and the threads are `resolved`.
+ * GitHub can still block on a rule that it does not show, such as a code
+ * owner review (#567).
+ */
+export const unreadableBlock = (pull: PullSummary): boolean =>
+  pull.checks.state === 'passed' && pull.approval === 'met' && pull.threads === 'resolved'
 
 /** Why a layer of a stack is not ready (#469). */
 export const IS_DRAFT = 'is a draft'
@@ -822,8 +853,9 @@ export const unreportedRequired = (pull: unknown, contexts: readonly string[] | 
 
 /**
  * Why one open layer of a stack is not ready, from its approval and threads
- * by the rules of the stack base (ruling 4 on #469). `--all` drops the
- * review and thread rules, as it does for a pull request. A draft and a
+ * by the rules of the stack base (ruling 4 on #469). A team review request
+ * is a reason too (#567). `--all` drops the review, thread and team
+ * reasons, as it does for a pull request. A draft and a
  * failed required check still count. A null verdict, from a read that
  * failed, proves nothing missing.
  */
@@ -838,6 +870,7 @@ export const layerReasons = (
   if (isTruthy(field(pull, 'isDraft'))) reasons.push(IS_DRAFT)
   if (!all && approval === 'missing') reasons.push(NEEDS_APPROVAL)
   if (!all && threads === 'unresolved') reasons.push(UNRESOLVED_THREADS)
+  if (!all && hasTeamRequest(pull)) reasons.push(TEAM_REVIEW)
   return [...reasons, ...failedRequired(pull, contexts).map(failedCheck)]
 }
 
@@ -1005,7 +1038,7 @@ export interface StatusOptions {
  * Without `--all`, a pull request whose approval is `missing`, or whose
  * threads are `unresolved`, is not a target either. It goes to
  * `not_ready`, in the same order, with each reason, so the report can name
- * it (#465).
+ * it (#465). A team in `reviewRequests` is a reason too (#567).
  *
  * `pulls` holds the full row of each candidate. Each row in `unread` goes to
  * `not_ready` as "could not be read", also with `--all` (#552).
@@ -1052,6 +1085,7 @@ export const statusDocument = (
     const reasons: NotReadyReason[] = []
     if (shaped.approval === 'missing') reasons.push(NEEDS_APPROVAL)
     if (shaped.threads === 'unresolved') reasons.push(UNRESOLVED_THREADS)
+    if (hasTeamRequest(pull)) reasons.push(TEAM_REVIEW)
     if (options.all || reasons.length === 0) {
       targets.push(shaped)
     } else {

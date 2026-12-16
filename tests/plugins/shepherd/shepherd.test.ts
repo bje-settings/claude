@@ -30,6 +30,7 @@ import {
   failedRequired,
   fileOverlaps,
   hasMergeGroupTrigger,
+  hasTeamRequest,
   isBot,
   isDependabot,
   isTruthy,
@@ -57,6 +58,7 @@ import {
   targetId,
   threadReads,
   threadsOf,
+  unreadableBlock,
   unreportedRequired,
   withOverlaps,
   withQueue,
@@ -1064,6 +1066,49 @@ const pullTargets = (document: ReturnType<typeof statusDocument>): PullSummary[]
 const pullNotReady = (document: ReturnType<typeof statusDocument>): NotReady[] =>
   document.not_ready as NotReady[]
 
+describe('hasTeamRequest', () => {
+  // gh's shapes, from `api/export_pr.go` in cli/cli: a team has
+  // `__typename` Team with `name` and `slug`, a user has User with `login`.
+  const team = { __typename: 'Team', name: 'Owners', slug: 'owners' }
+  const user = { __typename: 'User', login: 'octocat' }
+
+  it('finds a team among the review requests', () => {
+    expect(hasTeamRequest({ reviewRequests: [user, team] })).toBe(true)
+  })
+
+  it('finds no team in a user request, an empty list, a missing field, or a field that is not a list', () => {
+    expect(hasTeamRequest({ reviewRequests: [user] })).toBe(false)
+    expect(hasTeamRequest({ reviewRequests: [] })).toBe(false)
+    expect(hasTeamRequest({})).toBe(false)
+    expect(hasTeamRequest({ reviewRequests: team })).toBe(false)
+    expect(hasTeamRequest({ reviewRequests: 'Team' })).toBe(false)
+    expect(hasTeamRequest({ reviewRequests: [null, 'Team'] })).toBe(false)
+    expect(hasTeamRequest(null)).toBe(false)
+  })
+})
+
+describe('unreadableBlock', () => {
+  const blocked = (overrides: Partial<PullSummary> = {}): PullSummary => ({
+    ...summary(readable()),
+    approval: 'met',
+    threads: 'resolved',
+    ...overrides,
+  })
+
+  const passed = { ...blocked().checks, state: 'passed' } as const
+
+  it('holds when the checks passed, the approval is met and the threads are resolved', () => {
+    expect(unreadableBlock(blocked({ checks: passed }))).toBe(true)
+  })
+
+  it('does not hold when any one of the three facts is different', () => {
+    expect(unreadableBlock(blocked())).toBe(false)
+    expect(unreadableBlock(blocked({ checks: passed, approval: 'not_required' }))).toBe(false)
+    expect(unreadableBlock(blocked({ checks: passed, threads: 'not_required' }))).toBe(false)
+    expect(unreadableBlock(blocked({ checks: passed, threads: null }))).toBe(false)
+  })
+})
+
 describe('statusDocument', () => {
   it('keeps only pull requests a human marked for auto-merge', () => {
     const pulls = [
@@ -1245,6 +1290,64 @@ describe('statusDocument', () => {
     expect(pullNotReady(document).map((entry) => entry.number)).toEqual([2])
   })
 
+  it('leaves out a pull request with a pending team review request, but not with --all', () => {
+    // The acceptance case of #567. An approval from outside the team meets
+    // the code owner rule by count, so the team request is the one reason.
+    const pulls = [
+      readable({
+        number: 1,
+        title: 'one',
+        author: { login: 'octocat' },
+        autoMergeRequest: {},
+        reviews: [review('APPROVED')],
+        reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
+      }),
+    ]
+    const rules = new Map([['main', rule(0, { codeOwner: true })]])
+
+    const plain = statusDocument(pulls, 'acme/widgets', 'main', 300, { ...OPEN_DOOR, rules })
+    const forced = statusDocument(pulls, 'acme/widgets', 'main', 300, {
+      ...OPEN_DOOR,
+      rules,
+      all: true,
+    })
+
+    expect(plain.targets).toEqual([])
+    expect(plain.not_ready).toEqual([
+      {
+        number: 1,
+        title: 'one',
+        author: 'octocat',
+        reasons: ['has a pending team review request'],
+      },
+    ])
+    expect(pullTargets(forced).map((target) => [target.number, target.approval])).toEqual([
+      [1, 'met'],
+    ])
+    expect(forced.not_ready).toEqual([])
+  })
+
+  it('names the team reason after the approval and thread reasons', () => {
+    const pulls = [
+      readable({
+        number: 1,
+        autoMergeRequest: {},
+        reviewRequests: [{ __typename: 'Team', slug: 'owners' }],
+      }),
+    ]
+    const options = {
+      rules: new Map([['main', rule(1, { threadResolution: true })]]),
+      threads: new Map([[1, 1]]),
+      all: false,
+    }
+
+    const document = statusDocument(pulls, 'acme/widgets', 'main', 300, options)
+
+    expect(pullNotReady(document).map((entry) => entry.reasons)).toEqual([
+      ['needs an approval', 'has unresolved review threads', 'has a pending team review request'],
+    ])
+  })
+
   it('puts not_ready after targets, so the keys already there keep their order', () => {
     expect(Object.keys(statusDocument([], 'acme/widgets', 'main', 300, OPEN_DOOR))).toEqual([
       'repo',
@@ -1359,6 +1462,14 @@ describe('stacks (#469)', () => {
       'is a draft',
       'required check vitest failed',
     ])
+  })
+
+  it('names a pending team review request on a layer, and drops it with --all', () => {
+    const team = { reviewRequests: [{ __typename: 'Team', slug: 'owners' }] }
+    expect(layerReasons(team, 'met', 'resolved', null, false)).toEqual([
+      'has a pending team review request',
+    ])
+    expect(layerReasons(team, 'met', 'resolved', null, true)).toEqual([])
   })
 
   it('puts a candidate that could not be read in not_ready, in order, with or without --all', () => {
