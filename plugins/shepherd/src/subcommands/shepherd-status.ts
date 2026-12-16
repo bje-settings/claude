@@ -75,10 +75,11 @@ Prints one JSON document and changes nothing:
                    when one of its open layers carries it
   not_ready        the pull requests left out, as {number, title, author,
                    reasons}. Each reason is "needs an approval", "has
-                   unresolved review threads", or "could not be read". gh
-                   could not read the last one in full. stderr names it,
-                   and --all keeps it here. With --all, no other pull
-                   request is here. Then each stack left out, as {stack,
+                   unresolved review threads", "has a pending team review
+                   request" (a team in reviewRequests), or "could not be
+                   read". gh could not read the last one in full. stderr
+                   names it, and --all keeps it here. With --all, no other
+                   pull request is here. Then each stack left out, as {stack,
                    base, layers, failing}.
                    \`failing\` lists each layer that is not ready, as
                    {number, reasons}
@@ -120,11 +121,12 @@ base is not in queue mode, or when a read failed; stderr then says why.
 
 Every open layer of a stack is judged by the rules of the stack base, not
 of its own base, as GitHub merges it. A layer is not ready when it "is a
-draft", "needs an approval", "has unresolved review threads", or when a
-required check of the stack base failed ("required check <name> failed").
-An entry that is "is closed" did not merge. A merged entry is no layer.
-With --all, the approval and the threads count for nothing; a draft and a
-failed required check still do. A required check that has not reported
+draft", "needs an approval", "has unresolved review threads", "has a
+pending team review request", or when a required check of the stack base
+failed ("required check <name> failed"). An entry that is "is closed" did
+not merge. A merged entry is no layer. With --all, the approval, the
+threads and the team request count for nothing; a draft and a failed
+required check still do. A required check that has not reported
 yet is no reason: shepherd-stack wait waits for it. A stack read that
 fails, in full or in part, leaves out each stack it could not read, and
 stderr says why. It never puts a stack in not_ready. A layer of a stack is

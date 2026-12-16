@@ -75,8 +75,9 @@ stack \`base\`, not of its own base.
             rules of the stack base, as {number, pr, reasons}. \`failing\`
             lists each layer whose \`reasons\` is not empty, and each closed
             entry ("is closed"). A reason is "is a draft", "needs an
-            approval", "has unresolved review threads", or "required check
-            <name> failed". \`ready\` is true when \`failing\` is empty.
+            approval", "has unresolved review threads", "has a pending team
+            review request", or "required check <name> failed". \`ready\`
+            is true when \`failing\` is empty.
   update    from the bottom up, for each layer whose head does not contain
             the tip of its base: gh pr update-branch in MERGE mode, then a
             read until the head moves, as shepherd-pr rebase does. Never

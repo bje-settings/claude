@@ -4,7 +4,7 @@ description: How `shepherd.ts shepherd-pr` checks its arguments, then runs one o
 stale_after: 2027-03-25
 generated:
   by: claude-opus
-  at: 2026-10-21
+  at: 2026-12-15
 ---
 
 # shepherd-pr flow
@@ -137,7 +137,10 @@ flowchart TD
         ST -->|Yes| ST3{Evaluate the last successful<br/>read: what does it say?}
         ST3 -->|Merged| MG
         ST3 -->|Closed| ST4([ok true: result closed, exit 0])
-        ST3 -->|A review decision blocks, or BLOCKED<br/>and the read before it was ALSO BLOCKED| ST5([ok true: result blocked,<br/>reason names the fields, exit 0])
+        ST3 -->|A review decision blocks| ST5([ok true: result blocked,<br/>reason names the fields, exit 0])
+        ST3 -->|BLOCKED, and the read before it<br/>was ALSO BLOCKED| STB{Read the review rules and threads:<br/>checks passed, approval met<br/>and threads resolved?}
+        STB -->|No| ST5
+        STB -->|Yes| STU([ok true: result blocked, reason:<br/>blocked by a ruleset requirement<br/>shepherd cannot read, exit 0])
         ST3 -->|BEHIND or DIRTY| ST6([ok true: result changed,<br/>decide again, exit 0])
         ST3 -->|No verdict yet| ST9{Bound reached?}
         ST9 -->|Yes| ST7{Last read attempt succeeded?}
