@@ -45,6 +45,11 @@ give the removed text in the report:
 
 ```bash
 gh issue edit <n> --add-blocked-by <n>
+```
+
+Then edit the body, in its own call:
+
+```bash
 gh issue edit <n> --body-file - <<'EOF'
 <body without the dependency text>
 EOF
