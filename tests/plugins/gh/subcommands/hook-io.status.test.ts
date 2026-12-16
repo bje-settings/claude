@@ -787,12 +787,14 @@ it('shows the whole joined GitHub reasons, with no gh: at the start', async () =
     createGhMock({
       repositoryStatus: {
         repositories: {},
-        unavailable: 'gh: Bad credentials (HTTP 401)',
+        unavailable: 'gh: Bad credentials (HTTP 401); gh: rate limited',
       },
     }),
   )
 
-  expect(ran.stdout).toBe('gh: ⚠️ GitHub request failed: Bad credentials (HTTP 401)\n')
+  expect(ran.stdout).toBe(
+    'gh: ⚠️ GitHub request failed: Bad credentials (HTTP 401); gh: rate limited\n',
+  )
 })
 
 it('strips a prefix at the start of a cause only', async () => {

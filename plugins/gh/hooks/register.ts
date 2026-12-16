@@ -141,7 +141,7 @@ async function refresh($: EngineInterface, pin: Pin, cwd: string): Promise<void>
 
 /** Draw the row dim, and write `text` to the debug log once for each run
  *  of failures. A surface with no prompt hint has no dim form, so its
- *  plain pin gets the bare marker until a run gives a report. */
+ *  plain pin gets a bare `⚠️` until a run gives a report. */
 function report($: EngineInterface, pin: Pin, text: string): void {
   if (!pin.stale) {
     pin.stale = true

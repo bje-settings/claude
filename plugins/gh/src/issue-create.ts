@@ -196,21 +196,23 @@ export const typesOf = (ran: { readonly exitCode: number; readonly stdout: strin
 export const typesKey = (repo: string | undefined, cwd: string): string =>
   repo === undefined ? `dir:${cwd}` : `repo:${repo}`
 
-/** The cause of a read that ran and gave no types: the exit code and the
- *  first line of stderr, or that the answer was no list. */
+/** The cause of a read that ran and gave no issue types. It is the exit
+ *  code and the first line of stderr. After exit 0, it says the answer
+ *  was no list. */
 export const failedReadCause = (ran: {
   readonly exitCode: number
   readonly stderr: string
 }): string => {
   if (ran.exitCode === 0) return 'the answer was not a list of types'
+  // CRLF stderr leaves a CR at the end of the first line.
   const first = ran.stderr.trim().split('\n', 1).join('').trimEnd()
   return `exit ${ran.exitCode}${first === '' ? '' : `: ${first}`}`
 }
 
 /** The cause of a read that the engine rejected. The engine rejects a
- *  command that cannot start, and one that is still running at the time
- *  limit. Its types give no way to tell them apart, so the text names
- *  both. */
+ *  command that cannot start, and one that has not exited at the time
+ *  limit. Its type declarations give no way to tell them apart, so the
+ *  text names both. */
 export const rejectedReadCause = (error: unknown): string => {
   const reason = error instanceof Error ? error.message : String(error)
   return `the read could not start, or timed out after ${TYPES_TIMEOUT_MS} ms: ${reason}`

@@ -232,7 +232,7 @@ test('a failed run makes no pin change on a surface that draws the prompt hint',
   await ui.unmount()
 })
 
-test('a failed run keeps the last pin, and logs why once', async ($, on) => {
+test('a failed run marks the last pin once, and logs why once', async ($, on) => {
   const { seen, clock } = stub(on, (index) => {
     if (index === 0) return ran(report({ prune: 1 }))
     if (index === 1) throw new Error('spawn node ENOENT')

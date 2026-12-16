@@ -50,6 +50,7 @@ export const failureText = (failure: RunFailure): string => {
     const reason = error instanceof Error ? error.message : String(error)
     return `the status check could not run: ${reason}`
   }
+  // CRLF stderr leaves a CR at the end of the first line.
   const first = failure.stderr.trim().split('\n', 1).join('').trimEnd()
   const cause = first === '' ? '' : `: ${first}`
   return `the status check failed with exit ${failure.exitCode}${cause}`
@@ -219,9 +220,9 @@ const MARKER = '⚠️'
 
 /**
  * The plain text for a surface that does not draw the prompt hint, after a
- * failed check. It is the text of the last report, with one bare `⚠️`
- * after it, or the marker alone when there was no report or nothing to
- * show. The next report replaces it, through {@link plainText}.
+ * failed check. It is the text of the last report, plus one bare `⚠️`.
+ * With no report, or nothing to show, it is the marker alone. The next
+ * report replaces it, through {@link plainText}.
  */
 export const stalePlainText = (report: Report | undefined): string => {
   const text = report === undefined ? undefined : plainText(report)
