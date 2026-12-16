@@ -226,7 +226,7 @@ describe('argv', () => {
       '--json',
       'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,' +
         'headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,' +
-        'reviews,headRefName,isCrossRepository,updatedAt',
+        'reviews,headRefName,isCrossRepository,updatedAt,reviewRequests',
     ])
   })
 
@@ -320,7 +320,7 @@ describe('argv', () => {
     await log.gh.addComment({ pullRequest: 7, body: 'hi' })
 
     const fields =
-      'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,reviews,headRefName,isCrossRepository,updatedAt'
+      'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,reviews,headRefName,isCrossRepository,updatedAt,reviewRequests'
     const listFields =
       'number,title,author,isDraft,labels,autoMergeRequest,baseRefName,headRefName,isCrossRepository,createdAt,state'
     expect(rows.calls.map((call) => call.args)).toEqual([
