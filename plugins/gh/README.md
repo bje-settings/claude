@@ -188,7 +188,8 @@ draws no row.
 No render site of Claude Code sits between your `statusLine` and the permission mode line. So
 the row shows under the permission mode line. Some surfaces do not draw the prompt hint, such as
 VS Code or mobile. Those surfaces get the items as one line, with `$.ui.status`. When the report has a
-problem, that line ends with a `⚠️` and shows no problem text.
+problem, that line ends with a `⚠️` and shows no problem text. A failed check also adds a bare
+`⚠️` to the last line, or shows it alone when there was none. The next report restores the line.
 
 | Item | What it shows |
 | --- | --- |
@@ -263,7 +264,8 @@ A call passes in each of these cases:
 - The repository defines no issue type.
 - The read of the issue types fails or takes more than 5 seconds. The guard fails open, and
   writes one line to the debug log for that repository: `issue type guard off for <repo>:
-  types read failed`.
+  types read failed: <cause>`. The cause is the exit code and first stderr line, or says that
+  the read could not start or timed out.
 
 The module reads the types with the query in
 [`skills/issues/format.md`](skills/issues/format.md), once for each repository in a session. The

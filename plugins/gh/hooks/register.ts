@@ -6,7 +6,8 @@
 // `PromptHint`). So it shows under the prompt on the terminal and desktop.
 // No render site of the engine sits between the `statusLine` and the
 // permission mode line (#496). A surface that never draws the prompt hint,
-// such as VS Code or mobile, gets the plain text with `$.ui.status`.
+// such as VS Code or mobile, gets the plain text with `$.ui.status`. A
+// failed check adds a bare `⚠️` to that text until a run gives a report.
 //
 // The counts come from `scripts/hook-io.ts status --json <dir>`, which this module
 // runs as a host command with `$.process.run`. So no count logic is here.
@@ -36,7 +37,9 @@ import type { EngineInterface, Register, RenderElement, Timer } from 'claude-cod
 import {
   commandsOf,
   DENY_REASON,
+  failedReadCause,
   guardOffText,
+  rejectedReadCause,
   TYPES_TIMEOUT_MS,
   type Types,
   typesArgv,
@@ -54,6 +57,7 @@ import {
   RUN_TIMEOUT_MS,
   SEGMENT_COLOUR,
   segmentsOf,
+  stalePlainText,
 } from '../src/status-pin'
 
 /** What one session of this module keeps between hooks. */
@@ -136,11 +140,13 @@ async function refresh($: EngineInterface, pin: Pin, cwd: string): Promise<void>
 }
 
 /** Draw the row dim, and write `text` to the debug log once for each run
- *  of failures. */
+ *  of failures. A surface with no prompt hint has no dim form, so its
+ *  plain pin gets the bare marker until a run gives a report. */
 function report($: EngineInterface, pin: Pin, text: string): void {
   if (!pin.stale) {
     pin.stale = true
     $.ui.invalidate('ui.render')
+    if (!pin.hinted) $.ui.status(stalePlainText(pin.report))
   }
   if (pin.logged) return
   pin.logged = true
@@ -176,13 +182,19 @@ async function readTypes(
     const key = typesKey(repo, cwd)
     let read = cache.get(key)
     if (read === undefined) {
-      read = $.process
-        .run(typesArgv(repo), { cwd, timeoutMs: TYPES_TIMEOUT_MS })
-        .then(typesOf, (): Types => 'unknown')
-        .then((types) => {
-          if (types === 'unknown') $.ui.log(guardOffText(repo, cwd), { to: 'debug' })
+      read = $.process.run(typesArgv(repo), { cwd, timeoutMs: TYPES_TIMEOUT_MS }).then(
+        (ran): Types => {
+          const types = typesOf(ran)
+          if (types === 'unknown') {
+            $.ui.log(guardOffText(repo, cwd, failedReadCause(ran)), { to: 'debug' })
+          }
           return types
-        })
+        },
+        (error: unknown): Types => {
+          $.ui.log(guardOffText(repo, cwd, rejectedReadCause(error)), { to: 'debug' })
+          return 'unknown'
+        },
+      )
       cache.set(key, read)
     }
     return await read

@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest'
 import {
   commandsOf,
   DENY_REASON,
+  failedReadCause,
   guardOffText,
+  rejectedReadCause,
   TYPES_TIMEOUT_MS,
   typesArgv,
   typesKey,
@@ -257,8 +259,29 @@ describe('constants', () => {
   })
 
   it('names the repository, else the directory, in the guard-off line', () => {
-    expect(guardOffText('o/r', '/w')).toBe('issue type guard off for o/r: types read failed')
-    expect(guardOffText(undefined, '/w')).toBe('issue type guard off for /w: types read failed')
+    expect(guardOffText('o/r', '/w', 'why')).toBe(
+      'issue type guard off for o/r: types read failed: why',
+    )
+    expect(guardOffText(undefined, '/w', 'why')).toBe(
+      'issue type guard off for /w: types read failed: why',
+    )
+  })
+
+  it('names the exit code and first stderr line of a failed read', () => {
+    expect(failedReadCause({ exitCode: 1, stderr: 'HTTP 502\r\nmore\r\n' })).toBe(
+      'exit 1: HTTP 502',
+    )
+    expect(failedReadCause({ exitCode: 4, stderr: ' \n' })).toBe('exit 4')
+    expect(failedReadCause({ exitCode: 0, stderr: '' })).toBe('the answer was not a list of types')
+  })
+
+  it('says a rejected read could not start or timed out', () => {
+    expect(rejectedReadCause(new Error('boom'))).toBe(
+      'the read could not start, or timed out after 5000 ms: boom',
+    )
+    expect(rejectedReadCause('late')).toBe(
+      'the read could not start, or timed out after 5000 ms: late',
+    )
   })
 
   it('names the skill in the deny reason, and bounds the read at 5 s', () => {

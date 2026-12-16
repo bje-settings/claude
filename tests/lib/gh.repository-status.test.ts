@@ -392,6 +392,37 @@ it('keeps the answers of the other batches when one batch fails, and every reaso
   )
 })
 
+it('gives a reason once when two batches fail with the same reason', async () => {
+  const all = Array.from({ length: 11 }, (_, index) => `o/r${index}`)
+  const gh = createGhClient({
+    run: async () => result({ status: 1, stderr: 'gh: Bad credentials (HTTP 401)\n' }),
+  })
+
+  const answer = await gh.repositoryStatus(all, { boundMs: 1_000 })
+
+  expect(answer.unavailable).toBe('gh: Bad credentials (HTTP 401)')
+})
+
+it('keeps different reasons in the order they first appear', async () => {
+  const all = Array.from({ length: 11 }, (_, index) => `o/r${index}`)
+  const gh = createGhClient({
+    run: async (_command, args) => {
+      const repos = reposOf(queryOf(args))
+      return result({
+        status: 1,
+        stderr:
+          repos.includes('o/r0') || repos.includes('o/r10')
+            ? 'gh: rate limited\n'
+            : 'gh: HTTP 502\n',
+      })
+    },
+  })
+
+  const answer = await gh.repositoryStatus(all, { boundMs: 1_000 })
+
+  expect(answer.unavailable).toBe('gh: rate limited; gh: HTTP 502')
+})
+
 it('reads an errors field that is not a list as no reason, and keeps the answer', async () => {
   const gh = createGhClient({
     run: async () =>

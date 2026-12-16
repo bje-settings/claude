@@ -14,6 +14,7 @@ import {
   RUN_TIMEOUT_MS,
   SEGMENT_COLOUR,
   segmentsOf,
+  stalePlainText,
 } from '#gh/status-pin.ts'
 
 const ZERO = { behind: 0, prune: 0, pullRequests: 0, dependencies: 0, alerts: 0 }
@@ -77,6 +78,12 @@ it('names the exit code and the first line of stderr for a failed exit', () => {
     'the status check failed with exit 2: usage: hook-io.ts',
   )
   expect(failureText({ exitCode: 1, stderr: '  \n' })).toBe('the status check failed with exit 1')
+})
+
+it('leaves no CR at the end of the first stderr line', () => {
+  expect(failureText({ exitCode: 2, stderr: 'boom\r\nmore' })).toBe(
+    'the status check failed with exit 2: boom',
+  )
 })
 
 it('names the reason a run did not start', () => {
@@ -255,4 +262,17 @@ it('writes the bare warning alone when there is no count', () => {
 
 it('clears the pin when there is nothing to show', () => {
   expect(plainText(report())).toBeUndefined()
+})
+
+it('adds the marker to the last text after a failed check', () => {
+  expect(stalePlainText(report({ behind: 1 }))).toBe('[behind] ⚠️')
+})
+
+it('shows the marker alone with no report, or nothing to show', () => {
+  expect(stalePlainText(undefined)).toBe('⚠️')
+  expect(stalePlainText(report())).toBe('⚠️')
+})
+
+it('adds no second marker to a text that has one', () => {
+  expect(stalePlainText(report({ behind: 1 }, { problems: ['x'] }))).toBe('[behind] ⚠️')
 })
