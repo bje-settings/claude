@@ -225,9 +225,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/shepherd.ts" shepherd-stack <path> <s> state
 
 1. Call `state`. If `ready` is false, record the stack as skipped. Copy each `failing` layer
    and its `reasons`. `--all` does not change this: GitHub refuses the merge of a stack with
-   a layer that "needs an approval", "has unresolved review threads" or "has a pending team
-   review request", so `state` keeps those reasons. `ok:false` is a read that failed: call
-   `state` again. A second `ok:false` is skipped, with the detail.
+   a layer that "needs an approval" or "has unresolved review threads", so `state` keeps those
+   reasons. It also keeps "has a pending team review request": GitHub can wait for that team.
+   `ok:false` is a read that failed: call `state` again. A second `ok:false` is skipped, with
+   the detail.
 2. Call `update`. It merges the base into each layer that is behind, bottom up. On `updated`,
    `current` or `stopped`, go to `wait`. On `ok:false`, re-read `state`. A conflict on
    `layer` gets the step 5 merge, in a fix worktree for that layer, with `<base>` as its

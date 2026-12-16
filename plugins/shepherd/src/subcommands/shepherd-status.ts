@@ -68,7 +68,8 @@ Prints one JSON document and changes nothing:
                    marked for auto-merge, in the order the loop should take
                    them. A label narrows this list to pull requests that
                    carry it. Without --all, a pull request that is not
-                   ready by the review rules of its base is left out. Then
+                   ready by the review rules of its base, or that requests
+                   a team review, is left out. Then
                    each GitHub stack that is ready, as {stack, base,
                    layers}: its number, the branch it merges into, and its
                    open layers, bottom first. With a label, a stack counts

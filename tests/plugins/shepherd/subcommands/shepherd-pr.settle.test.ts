@@ -73,7 +73,8 @@ it('blocks on a merge state that turned BLOCKED mid-poll', async () => {
     argv: [repo, '1', 'settle'],
     env: settleEnv(sandbox, '8'),
     gh: createGhServer({
-      // No approval and no thread rule, so the block has no unread cause.
+      // No rule requires an approval or resolved threads. So approval and
+      // threads are `not_required`, and the reason stays as it was.
       replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
       sequences: {
         viewPullRequest: [depPr(1), depPr(1, { merge: 'BLOCKED' }), depPr(1, { merge: 'BLOCKED' })],

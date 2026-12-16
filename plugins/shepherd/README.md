@@ -45,9 +45,9 @@ review, or the last push. A `reviewDecision` can require one too. Such a pull re
 `reviewRequests` is a reason too, "has a pending team review request" (#567). An approval from
 outside a code owner team meets the count, but GitHub still waits for the team. shepherd reads
 no CODEOWNERS file and no team membership. The report names it, so the person knows it needs a
-review. A pull request that gh could not read in full
-goes to `not_ready` too, with the reason "could not be read", and `--all` keeps it there. A
-repository whose rules require no review is shepherded as before. A read of the rules or the
+review. A pull request that gh could not read in full goes to `not_ready` too, with the reason
+"could not be read", and `--all` keeps it there. A repository whose rules require no review, and
+whose pull requests request no team, is shepherded as before. A read of the rules or the
 threads that fails leaves nothing out, and stderr says why. When the rules fail, the approval
 rests on `reviewDecision`. `--all` makes every other auto-merge pull request a target again.
 
@@ -60,8 +60,9 @@ layer is judged by the rules of the stack base, as GitHub merges it, not by the 
 base. A stack is not ready, and goes to `not_ready` with each layer and reason, when a layer "is
 a draft", an entry "is closed", a required check of the stack base failed, or a layer "needs an
 approval", "has unresolved review threads" or "has a pending team review request". `--all` drops
-the last three from the targets, but
-`shepherd-stack state` and `merge` keep them, because GitHub refuses such a merge. A required
+the last three from the targets, but `shepherd-stack state` and `merge` keep them. GitHub refuses
+a merge that lacks an approval or has an open thread. A team request can be a code owner review
+that GitHub waits for, so they keep that reason too. A required
 check that is still pending, or has not reported, is no reason: `shepherd-stack wait` waits for
 it. With a label, a stack is a target when one of its open layers carries it.
 
@@ -70,7 +71,7 @@ it. With a label, a stack is a target when one of its open layers carries it.
 | Flag | Effect |
 | --- | --- |
 | `<label>` | Shepherd only pull requests that carry this one label. |
-| `--all` | Shepherd every auto-merge pull request, also one that the review rules of its base leave out. |
+| `--all` | Shepherd every auto-merge pull request, also one that the review rules of its base, or a team review request, leave out. |
 | `--dry-run` | Print each repository's target list, in order, stacks included, then its `not_ready` list, and stop. Nothing is rebased or waited for. |
 
 ### The loop, per pull request
