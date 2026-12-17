@@ -145,6 +145,20 @@ replaced value on a `Replaced:` line. A failed write stops the skill, and the re
 what is set. Each run ends with an `Issues opened:` list, also in a subagent, so you see each
 issue that the model filed on its own. Close an unwanted one as not planned.
 
+The skill runs each write as its own Bash call. In auto mode, the classifier can still block
+a write. The `allowed-tools` field of the skill does not stop that. An allow rule does,
+because Claude Code applies it before the classifier. Add `Bash(gh issue create *)`,
+`Bash(gh issue edit *)` and `Bash(gh api graphql *)` to `permissions.allow`. The last rule
+covers the priority write, and also every other GraphQL call.
+
+A chained command runs on these rules only if every part of it is allowed. If
+`autoMode.classifyAllShell` is `true`, these rules do nothing. The classifier trusts the
+working repository and its configured remotes. For another repository, add it to
+`autoMode.environment` in `~/.claude/settings.json`. The classifier does not read `autoMode`
+from `.claude/settings.json` or `.claude/settings.local.json`. See
+[permission modes](https://code.claude.com/docs/en/permission-modes) and
+[configure auto mode](https://code.claude.com/docs/en/auto-mode-config).
+
 An issue can go to a repository of a different owner than the work that gave it context.
 Then the issue names none of that source's repositories, numbers, paths or URLs. A comment on
 a duplicate follows the same rule. The skill compares owner names only, with no API call. Two

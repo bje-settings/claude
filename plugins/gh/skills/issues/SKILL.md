@@ -32,6 +32,8 @@ has a different owner than the target.
 - Never create a label.
 - Do not ask for confirmation, in the main session or in a subagent. The caller decided to
   write when it started the skill.
+- Run each write as its own Bash call: `gh issue create`, `gh issue edit` and the priority
+  mutation. Do not chain a write with another command. Read back in a separate call.
 - The caller can give a milestone, priority, type, label, parent, blocked-by or blocking.
   If it does not exist, do not create it. Write without it, and name it on a `Not set:` line
   in the report.

@@ -32,8 +32,15 @@ not the four levels above, use the option that is closest in meaning, and report
 
 ## Set it
 
+Get the issue ID:
+
 ```bash
 gh issue view <n> --json id --jq .id
+```
+
+Then write it, in its own call:
+
+```bash
 gh api graphql -f issue=<issue id> -f field=<field id> -f option=<option id> -f query='mutation($issue:ID!,$field:ID!,$option:ID!){setIssueFieldValue(input:{issueId:$issue,issueFields:[{fieldId:$field,singleSelectOptionId:$option}]}){issue{number}}}'
 ```
 
