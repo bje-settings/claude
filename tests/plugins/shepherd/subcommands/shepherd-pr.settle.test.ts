@@ -3,9 +3,9 @@
 // `shepherd-pr.test-support.ts` holds the helpers and the header that says what the tests prove.
 import { writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { type GhClient, ghFails } from '#harness/gh.ts'
+import { type GhClient, type GhReplies, type GhResults, ghFails } from '#harness/gh.ts'
 import { createGitFixtures } from '#harness/git.ts'
-import { createGhServer, depPr } from '#harness/pulls.ts'
+import { createGhServer, depPr, type PullRequestRow } from '#harness/pulls.ts'
 import { createSandbox } from '#harness/sandbox.ts'
 import { runShepherdPr } from '#shepherd/subcommands/shepherd-pr.ts'
 import {
@@ -73,7 +73,9 @@ it('blocks on a merge state that turned BLOCKED mid-poll', async () => {
     argv: [repo, '1', 'settle'],
     env: settleEnv(sandbox, '8'),
     gh: createGhServer({
-      replies: { viewRepository: REPOSITORY },
+      // No rule requires an approval or resolved threads. So approval and
+      // threads are `not_required`, and the reason stays as it was.
+      replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
       sequences: {
         viewPullRequest: [depPr(1), depPr(1, { merge: 'BLOCKED' }), depPr(1, { merge: 'BLOCKED' })],
       },
@@ -85,6 +87,125 @@ it('blocks on a merge state that turned BLOCKED mid-poll', async () => {
   // The snapshot reported is the BLOCKED one, not the clean read the poll
   // opened with (`test_shepherd_pr.py:800`).
   expect((result.document.pr as Record<string, unknown>).mergeStateStatus).toBe('BLOCKED')
+})
+
+/** A code owner rule that also asks for resolved threads (#567). */
+const OWNER_RULE: GhResults['requiredReviews'] = {
+  reviews: { approvals: 1, codeOwner: true, threadResolution: true, lastPush: false },
+  unavailable: null,
+}
+
+/** The threads of pull request 1, `unresolved` of them open. */
+const threadsOf = (unresolved: number): GhResults['viewPullRequestDetail'] => ({
+  pullRequest: {
+    number: 1,
+    title: 'build(deps): bump dep-1',
+    state: 'OPEN',
+    draft: false,
+    base: 'main',
+    head: 'dep-1',
+    headSha: 'sha1',
+    mergeable: 'MERGEABLE',
+    checks: [],
+    unresolvedThreads: Array.from({ length: unresolved }, () => ({
+      author: 'octocat',
+      bot: false,
+    })),
+    commentAuthors: [],
+  },
+  unavailable: null,
+  missing: false,
+})
+
+/** A BLOCKED pull request that a person outside the code owner team
+ *  approved, with the team still requested (#567). */
+const ownerBlocked = (review = ''): PullRequestRow => ({
+  ...depPr(1, { merge: 'BLOCKED', bot: false, review }),
+  reviews: [{ state: 'APPROVED', author: { login: 'outsider' }, commit: { oid: 'sha1' } }],
+  reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
+})
+
+const settleBlocked = (row: PullRequestRow, replies: GhReplies) =>
+  drive((sandbox, repo) => ({
+    argv: [repo, '1', 'settle'],
+    env: settleEnv(sandbox, '8'),
+    gh: createGhServer({
+      replies: { viewRepository: REPOSITORY, ...replies },
+      sequences: { viewPullRequest: [row] },
+    }),
+  }))
+
+it('names a BLOCKED merge state with no cause that shepherd can read', async () => {
+  // The case of #567: checks passed, approval met by the count, and
+  // threads resolved. GitHub still blocks on the code owner review.
+  const result = await settleBlocked(ownerBlocked(), {
+    requiredReviews: OWNER_RULE,
+    viewPullRequestDetail: threadsOf(0),
+  })
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe(
+    'blocked by a ruleset requirement shepherd cannot read: mergeStateStatus is BLOCKED ' +
+      'with approval met and threads resolved',
+  )
+})
+
+it('keeps the BLOCKED reason when an unresolved thread is a known cause', async () => {
+  const result = await settleBlocked(ownerBlocked(), {
+    requiredReviews: OWNER_RULE,
+    viewPullRequestDetail: threadsOf(1),
+  })
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe('auto-merge cannot fire: mergeStateStatus is BLOCKED')
+})
+
+it('keeps the BLOCKED reason when the review rules could not be read', async () => {
+  // A failed read proves no approval, so the block is not named unreadable.
+  const result = await settleBlocked(ownerBlocked(), {
+    requiredReviews: { reviews: null, unavailable: 'HTTP 403' },
+  })
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe('auto-merge cannot fire: mergeStateStatus is BLOCKED')
+})
+
+it('keeps the reason of a blocking review decision, and reads no rules for it', async () => {
+  // No `requiredReviews` reply: a read of the rules would throw here.
+  const result = await settleBlocked(ownerBlocked('REVIEW_REQUIRED'), {})
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe(
+    'auto-merge cannot fire: mergeStateStatus is BLOCKED and reviewDecision is REVIEW_REQUIRED',
+  )
+})
+
+it('words the blocked reason from the newest read, not the first one', async () => {
+  // The first read has no review decision. The second read has one, and it
+  // ends the loop. A reason from the first read would read the rules, and
+  // name the block unreadable.
+  const result = await drive((sandbox, repo) => ({
+    argv: [repo, '1', 'settle'],
+    env: settleEnv(sandbox, '8'),
+    gh: createGhServer({
+      replies: {
+        viewRepository: REPOSITORY,
+        requiredReviews: OWNER_RULE,
+        viewPullRequestDetail: threadsOf(0),
+      },
+      sequences: {
+        viewPullRequest: [
+          { ...ownerBlocked(), mergeStateStatus: 'CLEAN' },
+          ownerBlocked('REVIEW_REQUIRED'),
+        ],
+      },
+    }),
+  }))
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe(
+    'auto-merge cannot fire: mergeStateStatus is BLOCKED and reviewDecision is REVIEW_REQUIRED',
+  )
 })
 
 it('blocks rather than rechecks when a review is required on a base that moved', async () => {
@@ -198,7 +319,7 @@ it('corroborates a BLOCKED read across a failed re-read that followed it', async
     argv: [repo, '1', 'settle'],
     env: settleEnv(sandbox, '8'),
     gh: createGhServer({
-      replies: { viewRepository: REPOSITORY },
+      replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
       sequences: {
         viewPullRequest: [
           depPr(1, { merge: 'BLOCKED' }),

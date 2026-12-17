@@ -786,7 +786,7 @@ it('lets a reader that left stop the report, and nothing else', async () => {
 /** The review rules of one base, as `requiredReviews` answers them. */
 const rules = (
   approvals: number,
-  flags: { threadResolution?: boolean; lastPush?: boolean } = {},
+  flags: { codeOwner?: boolean; threadResolution?: boolean; lastPush?: boolean } = {},
 ): GhResults['requiredReviews'] => ({
   reviews: { approvals, codeOwner: false, threadResolution: false, lastPush: false, ...flags },
   unavailable: null,
@@ -847,6 +847,34 @@ it('leaves out a pull request with no review when its base requires one', async 
       reasons: ['needs an approval'],
     },
   ])
+})
+
+it('leaves out a pull request with a pending team review request, but not with --all', async () => {
+  // The acceptance case of #567. Auto-merge is on, `reviewDecision` is
+  // empty, and a person outside the code owner team approved. So the count
+  // meets the code owner rule, and only the team request says why.
+  const owners: PullRequestRow = {
+    ...depPr(1, { bot: false }),
+    reviews: [{ state: 'APPROVED', author: { login: 'outsider' }, commit: { oid: 'sha1' } }],
+    reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
+  }
+  const extra = { requiredReviews: async () => rules(0, { codeOwner: true }) }
+
+  const plain = JSON.parse((await statusOf([], [owners], extra)).stdout)
+  const forced = JSON.parse((await statusOf(['--all'], [owners], extra)).stdout)
+
+  expect(plain.targets).toEqual([])
+  expect(plain.not_ready).toEqual([
+    {
+      number: 1,
+      title: 'build(deps): bump dep-1',
+      author: 'someone',
+      reasons: ['has a pending team review request'],
+    },
+  ])
+  expect(numbers(forced.targets)).toEqual([1])
+  expect(forced.targets[0].approval).toBe('met')
+  expect(forced.not_ready).toEqual([])
 })
 
 it('makes the same pull request a target with --all, in any position, beside a label', async () => {

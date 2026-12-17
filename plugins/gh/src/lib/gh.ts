@@ -1234,7 +1234,8 @@ export interface GhClientOptions {
  * `latestReviews`: gh answers that field with an empty `commit.oid` on
  * every review (read on 2026-10-19), and a last-push rule needs the commit.
  * `state` reads the ref of `headRefName` when `isCrossRepository` is false
- * (#467).
+ * (#467). `shepherd-status` reads a team in `reviewRequests` as a pending
+ * code owner review (#567).
  * `MERGED_PULL_REQUEST_FIELDS` matches `lib/prs.py`'s `FIELDS` for the merged
  * window, plus `number` and `mergeCommit`. `sync-repo` fetches a pull
  * request's head by its number (#450). Its merge commit proves that the
@@ -1248,7 +1249,7 @@ export interface GhClientOptions {
 export const PULL_REQUEST_FIELDS =
   'number,title,author,isDraft,labels,autoMergeRequest,mergeStateStatus,mergeable,' +
   'headRefOid,statusCheckRollup,createdAt,state,mergeCommit,reviewDecision,baseRefName,' +
-  'reviews,headRefName,isCrossRepository,updatedAt'
+  'reviews,headRefName,isCrossRepository,updatedAt,reviewRequests'
 /** The fields of a pull request listing. GitHub works out `mergeStateStatus`
  *  on each read. A listing that asks for it times out when many pull
  *  requests are open (#552). The listing holds the fields that pick the pull

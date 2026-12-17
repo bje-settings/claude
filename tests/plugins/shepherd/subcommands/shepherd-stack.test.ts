@@ -265,6 +265,20 @@ it('state judges every layer by the rules of the stack base, and names each clos
   expect(ran.document.ready).toBe(false)
 })
 
+it('state names a layer with a pending team review request (#567)', async () => {
+  const state = world()
+  ;(state.layers[1] as Layer).overrides = {
+    reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
+  }
+
+  const ran = await stack(serve(state), 'state')
+
+  expect(ran.document.failing).toEqual([
+    { number: 471, reasons: ['has a pending team review request'] },
+  ])
+  expect(ran.document.ready).toBe(false)
+})
+
 it('state reads the threads of each layer when the stack base asks for them', async () => {
   const gh = serve(world(), {
     rules: () => THREADS,

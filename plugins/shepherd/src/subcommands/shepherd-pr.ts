@@ -51,6 +51,8 @@ import {
   type ShepherdExit,
   summary,
   tailLines,
+  UNREADABLE_BLOCK,
+  unreadableBlock,
   unreportedRequired,
 } from '../shepherd.ts'
 
@@ -418,7 +420,11 @@ cannot make it act on the wrong pull request.
             \`merged\`; \`closed\` when it was closed while settling; \`blocked\`
             when a read proves auto-merge cannot fire (a BLOCKED merge state
             seen on two reads, or a reviewDecision of REVIEW_REQUIRED or
-            CHANGES_REQUESTED on one), naming the fields it read; \`changed\`
+            CHANGES_REQUESTED on one), naming the fields it read. A BLOCKED
+            merge state with checks passed, approval met and threads
+            resolved says "blocked by a ruleset requirement shepherd cannot
+            read". Only a BLOCKED merge state with no blocking
+            reviewDecision reads the rules and threads. It gives \`changed\`
             when the merge state moved to BEHIND or DIRTY, so the caller
             decides again; \`open\` when the bound passed with GitHub saying
             nothing either way. \`waited\` is measured, and \`reads_ok\`,
@@ -820,6 +826,22 @@ export class Shepherd {
 
   // ------------------------------------------------------------ actions ---
 
+  /** The summary of `pull`, with the review rules of its base, and the
+   *  threads when the rules ask for them (#465). `state` and the `blocked`
+   *  reason of `settle` read it. */
+  async reviewed(pull: Record<string, unknown>): Promise<PullSummary> {
+    // `missingField` refuses an answer without `baseRefName`, so it is a
+    // name gh gave.
+    const err = this.options.context.output.err
+    const base = this.options.rulesBase ?? String(pull.baseRefName)
+    const rules = await readReviewRules(this.options.gh, base, err)
+    const unresolved =
+      rules?.threadResolution === true
+        ? await readUnresolvedThreads(this.options.gh, this.options.number, err)
+        : null
+    return summary(pull, rules, unresolved)
+  }
+
   /**
    * What `state` reports, with the pull request as gh answered it, or
    * `null` with {@link readErr} set. `shepherd-stack` reads the draft
@@ -832,17 +854,7 @@ export class Shepherd {
   } | null> {
     const pull = await this.readPull()
     if (pull === null) return null
-    // `missingField` refuses an answer without `baseRefName`, so it is a
-    // name gh gave.
-    const err = this.options.context.output.err
-    const base = this.options.rulesBase ?? String(pull.baseRefName)
-    const rules = await readReviewRules(this.options.gh, base, err)
-    // The threads are read only when the rules ask for them (#465).
-    const unresolved =
-      rules?.threadResolution === true
-        ? await readUnresolvedThreads(this.options.gh, this.options.number, err)
-        : null
-    const shaped = await this.withBehind(summary(pull, rules, unresolved))
+    const shaped = await this.withBehind(await this.reviewed(pull))
     const sync = await this.withSync(pull)
     // `missingField` refuses an answer without `headRefOid`, so it is a
     // commit gh named.
@@ -1233,9 +1245,24 @@ export class Shepherd {
     return null
   }
 
+  /**
+   * The reason for a `blocked` verdict. A blocking `reviewDecision` is a
+   * known cause, so its reason stays. A BLOCKED merge state alone gets the
+   * review rules and the threads, through {@link reviewed}. Then
+   * {@link unreadableBlock} decides if no cause is left (#567). Only a
+   * `blocked` verdict makes these reads.
+   */
+  async blockedReason(raw: Record<string, unknown>, detail: string): Promise<string> {
+    // `summary` folds a falsy `reviewDecision` to `""`, so `String` is safe.
+    if (BLOCKING_REVIEW_DECISIONS.includes(String(summary(raw).reviewDecision))) return detail
+    if (!unreadableBlock(await this.reviewed(raw))) return detail
+    return `${UNREADABLE_BLOCK}: mergeStateStatus is BLOCKED with approval met and threads resolved`
+  }
+
   async settle(): Promise<void> {
-    const first = await this.readPr()
-    if (first === null) return this.unreadable()
+    const firstRaw = await this.readPull()
+    if (firstRaw === null) return this.unreadable()
+    const first = summary(firstRaw)
     if (first.state === 'MERGED') {
       // This is not a refusal. "It already merged" is the answer this
       // action exists to give, and the caller records the merge from it.
@@ -1291,6 +1318,7 @@ export class Shepherd {
     const started = this.options.context.now()
     const spent = (): number => seconds(this.options.context.now() - started)
 
+    let raw = firstRaw
     let pull = first
     let readsOk = 1
     let readsFailed = 0
@@ -1312,7 +1340,8 @@ export class Shepherd {
       if (pending) {
         const verdict = this.settleVerdict(pull, blockedBefore)
         if (verdict !== null) {
-          const [result, detail] = verdict
+          const [result, read] = verdict
+          const detail = result === 'blocked' ? await this.blockedReason(raw, read) : read
           const extra: Record<string, unknown> = {}
           if (result === 'merged') extra.mergeCommit = pull.mergeCommit
           // The agent copies this verbatim into its report, which is the
@@ -1335,7 +1364,7 @@ export class Shepherd {
       }
       if (spent() >= bound) break
       await this.options.context.sleep(interval * 1000)
-      const fresh = await this.readPr()
+      const fresh = await this.readPull()
       // A read that failed says nothing about the pull request. This code
       // counts it and continues; the last good read is still what this
       // reports.
@@ -1347,7 +1376,8 @@ export class Shepherd {
       }
       readsOk += 1
       stale = false
-      pull = fresh
+      raw = fresh
+      pull = summary(fresh)
       pending = true
     }
 

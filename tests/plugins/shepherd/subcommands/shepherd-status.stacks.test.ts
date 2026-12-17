@@ -225,6 +225,25 @@ it('leaves out a stack with a missing approval or an unresolved thread, but not 
   expect(forced.document.not_ready).toEqual([])
 })
 
+it('leaves out a stack whose layer has a pending team review request, but not with --all', async () => {
+  // Ruling 2 on #567: a layer gets the reason as a pull request does. A user
+  // request on the other layer gives no reason.
+  const prs = [
+    layer(470, { reviewRequests: [{ __typename: 'User', login: 'octocat' }] }),
+    layer(471, { reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }] }),
+  ]
+
+  const plain = await status(serve(prs))
+  const forced = await status(serve(prs), '--all')
+
+  expect(plain.document.targets).toEqual([])
+  expect(plain.document.not_ready).toEqual([
+    { ...STACK, failing: [{ number: 471, reasons: ['has a pending team review request'] }] },
+  ])
+  expect(forced.document.targets).toEqual([TARGET])
+  expect(forced.document.not_ready).toEqual([])
+})
+
 it('judges an upper layer by the rules of the stack base, not of its own base', async () => {
   const approved = {
     reviews: [{ author: { login: 'a' }, state: 'APPROVED', commit: { oid: 'x' } }],
