@@ -77,9 +77,10 @@ A round is its issue set. Each issue is in the round of its newest plan comment,
 no other. `start` runs `rounds` with its scope to find the round in flight. A round is in
 flight while one of its issues is open, until a `<round> end,` record follows its plan.
 The older `## Round end: <round>` heading ends a round too (#405).
-A scope that is part in a round and part in none is a stop. A round belongs to the person
-who approved its plan. `start` offers only that person's rounds, and stops on a scope that
-another person's round holds, in whole or in part. With `--all`, it can adopt another
+With an `issues` or free-words scope that is part in a round and part in none, `start` drops
+the held issues and sweeps the rest, with no question (#580). It stops when rounds hold every
+issue. A round belongs to the person who approved its plan. `start` offers only that
+person's rounds, and never plans over another person's round. With `--all`, it can adopt another
 person's round, after one question (#484). `question` checks the issues once more, over every person's rounds,
 before it posts a plan. So two rounds in one repository, on two issue sets,
 never act or comment on each other's issues and pull requests. Each round's watch takes
