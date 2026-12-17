@@ -48,7 +48,7 @@ size (step 1, the walk).
    the unblocked issues in the caller's order, not in the order of the report. Do steps 2
    and 3 for each issue, then keep it or defer it for needed code. An issue that is already
    fixed is neither, and does not count toward the target. Stop when you keep the target
-   number of issues, 3 to 5 if the caller gives none, or at the end of the list. With no
+   number of issues, 30 if the caller gives none, or at the end of the list. With no
    ordered list, there is no target: the walk reaches every unblocked issue. If the walk
    keeps none, stop and say so. Give the size of the set, and how many issues you deferred
    for needed code. The set is the caller's ordered list, or else the unblocked set.
