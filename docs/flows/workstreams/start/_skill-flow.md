@@ -17,7 +17,7 @@ flowchart TD
     A{argument?} -->|free words| FW[Resolve them to the full issue list with gh issue list:<br/>key words, label or issue type]
     FW --> FW1{set empty?}
     FW1 -->|Yes| FW2([Stop: no issue matches]):::stop
-    FW1 -->|No| FW3[Rank the set by the person's criterion; show it.<br/>Target: 30 when the scope selects every open issue, else 3 to 5;<br/>the number the person gave replaces either]
+    FW1 -->|No| FW3[Rank the set by the person's criterion; show it.<br/>Target: 30;<br/>the number the person gave replaces it]
     FW3 --> FW4{set larger than the target?}
     FW4 -->|Yes| FW5[Say so before the sweep: set size, target, issues past it, narrower scopes;<br/>do not wait for an answer]
     FW4 -->|No| B

@@ -18,13 +18,11 @@ Scope: $ARGUMENTS.
   `--search "<key words>"`, `--label <label>` or `--type <issue type>`. Search with the key
   words only: GitHub matches every word. An empty set is a stop. Rank the set by the
   person's criterion: labels, issue type, or a size or effort field if one exists. Show the
-  ranked set. A scope that selects every open issue has a target of 30. Examples: `all`,
-  `all open issues`, `everything`. The target is the default `--limit` of
-  `gh issue list` (gh 2.102.0). It is not the fetch size above. A filtered scope, such as
-  `all bugs`, has a target of 3 to 5. The number the person gave replaces either target.
+  ranked set. The target is 30. That is the default `--limit` of `gh issue list`
+  (gh 2.102.0). It is not the fetch size above. The number the person gave replaces the
+  target.
 
-  The set can hold more issues than the target (more than 5 for a filtered scope). Then
-  say so before the sweep. Give the size of the set, the target, and how many issues are
+  The set can hold more issues than the target. Then say so before the sweep. Give the size of the set, the target, and how many issues are
   past the target. Say that the walk can reach fewer, because it skips blocked issues.
   Offer a narrower scope: `--label`, `--type`, `--search "created:<range>"`, or a
   milestone. Do not wait for an answer. Then run the `issues` scope on its numbers. Give
