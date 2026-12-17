@@ -188,7 +188,8 @@ draws no row.
 No render site of Claude Code sits between your `statusLine` and the permission mode line. So
 the row shows under the permission mode line. Some surfaces do not draw the prompt hint, such as
 VS Code or mobile. Those surfaces get the items as one line, with `$.ui.status`. When the report has a
-problem, that line ends with a `⚠️` and shows no problem text.
+problem, that line ends with a `⚠️` and shows no problem text. A failed check also adds a bare
+`⚠️` to the last line, or shows it alone when there was no last line. The next report replaces it.
 
 | Item | What it shows |
 | --- | --- |
@@ -206,8 +207,8 @@ guard section. Only one check runs at a time. A request that comes during a chec
 starts one more check after it. The first check can read the counts before the change. When
 every count is zero, the module clears the row.
 
-A check that does not run keeps the last row, and draws it dim, with no colour. So does a check
-that writes no report. A crash in `status` exits 1 for this reason. The module writes the reason
+On a surface with the prompt hint, a check that does not run keeps the last row, and draws it
+dim, with no colour. So does a check that writes no report. A crash in `status` exits 1 for this reason. The module writes the reason
 once to the debug log. The row has its colours again after the next check that gives a report
 with no problem. A check that writes its report and then ends with `SIGKILL` (see below) still
 gives that report.
@@ -263,7 +264,8 @@ A call passes in each of these cases:
 - The repository defines no issue type.
 - The read of the issue types fails or takes more than 5 seconds. The guard fails open, and
   writes one line to the debug log for that repository: `issue type guard off for <repo>:
-  types read failed`.
+  types read failed: <cause>`. The cause is the exit code and first stderr line, a note that
+  the answer was no list, or a note that the read could not start or timed out.
 
 The module reads the types with the query in
 [`skills/issues/format.md`](skills/issues/format.md), once for each repository in a session. The

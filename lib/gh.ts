@@ -1325,9 +1325,11 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
 /** One REST read: whatever JSON it answered, or the reason there is none. */
 type RestAnswer = { value: unknown; unavailable: null } | { value: null; unavailable: string }
 
-/** Several reasons as one sentence, or null when there are none. */
+/** Several reasons as one sentence, or null when there are none. A reason
+ *  that an earlier one repeats is dropped, and the order of first
+ *  appearance stays. */
 const joinedReasons = (reasons: readonly string[]): string | null =>
-  reasons.length === 0 ? null : reasons.join('; ')
+  reasons.length === 0 ? null : [...new Set(reasons)].join('; ')
 
 /** How many repositories `repositoryStatus` puts in one query. Each
  *  repository asks for 100 pull requests, so a small batch keeps each query

@@ -194,7 +194,45 @@ test('a report with nothing to show clears the pin', async ($, on) => {
   expect(seen.statuses).toEqual(['[behind]', undefined])
 })
 
-test('a failed run keeps the last pin, and logs why once', async ($, on) => {
+test('a failed run marks the plain pin, and the next report restores it', async ($, on) => {
+  const { seen, clock } = stub(on, (index) =>
+    index === 1 ? ran('', 2, 'usage\n') : ran(report({ prune: index === 0 ? 1 : 3 })),
+  )
+
+  await $.session.start(START)
+  await clock.settle()
+  await $.tool.call({ tool: 'Bash', command: 'git pull' })
+  await clock.settle()
+  expect(seen.statuses).toEqual(['[✂️ 1]', '[✂️ 1] ⚠️'])
+
+  await $.tool.call({ tool: 'Bash', command: 'git pull' })
+  await clock.settle()
+  expect(seen.statuses).toEqual(['[✂️ 1]', '[✂️ 1] ⚠️', '[✂️ 3]'])
+})
+
+test('a failed first run marks the plain pin with the bare marker alone', async ($, on) => {
+  const { seen, clock } = stub(on, () => ran('', 2, 'usage\n'))
+
+  await $.session.start(START)
+  await clock.settle()
+
+  expect(seen.statuses).toEqual(['⚠️'])
+})
+
+test('a failed run makes no pin change on a surface that draws the prompt hint', async ($, on) => {
+  const { seen, clock } = stub(on, (index) => (index === 1 ? ran('', 2, 'usage\n') : ran(report({ prune: 1 }))))
+
+  await $.session.start(START)
+  await clock.settle()
+  const ui = await $.ui.mount({ ...HINT, surface: 'terminal' })
+  await $.tool.call({ tool: 'Bash', command: 'git pull' })
+  await clock.settle()
+
+  expect(seen.statuses).toEqual(['[✂️ 1]', undefined])
+  await ui.unmount()
+})
+
+test('a failed run marks the last pin once, and logs why once', async ($, on) => {
   const { seen, clock } = stub(on, (index) => {
     if (index === 0) return ran(report({ prune: 1 }))
     if (index === 1) throw new Error('spawn node ENOENT')
@@ -209,8 +247,8 @@ test('a failed run keeps the last pin, and logs why once', async ($, on) => {
   await clock.settle()
 
   expect(seen.runs.length).toBe(3)
-  // No clear and no second pin: the text from the first run stays.
-  expect(seen.statuses).toEqual(['[✂️ 1]'])
+  // The first failure adds the marker. The second failure of the run adds nothing.
+  expect(seen.statuses).toEqual(['[✂️ 1]', '[✂️ 1] ⚠️'])
   expect(seen.logs.length).toBe(1)
   expect(seen.logs[0]).toContain('the status check could not run: ')
   expect(seen.logs[0]).not.toContain('gh: ')
@@ -223,7 +261,7 @@ test('a failed exit logs its code and the first line of stderr', async ($, on) =
   await $.session.start(START)
   await clock.settle()
 
-  expect(seen.statuses).toEqual([])
+  expect(seen.statuses).toEqual(['⚠️'])
   expect(seen.logs).toEqual(['the status check failed with exit 2: usage: hook-io.ts'])
 })
 
@@ -233,7 +271,7 @@ test('an exit 0 with no report logs that it wrote none', async ($, on) => {
   await $.session.start(START)
   await clock.settle()
 
-  expect(seen.statuses).toEqual([])
+  expect(seen.statuses).toEqual(['⚠️'])
   expect(seen.logs).toEqual(['the status check wrote no report'])
 })
 
@@ -373,7 +411,7 @@ test('a report after a failure resets the log, so the next failure logs again', 
   await $.tool.call({ tool: 'Bash', command: 'git pull' })
   await clock.settle()
 
-  expect(seen.statuses).toEqual(['[behind]'])
+  expect(seen.statuses).toEqual(['⚠️', '[behind]', '[behind] ⚠️'])
   expect(seen.logs.length).toBe(2)
 })
 
@@ -414,7 +452,7 @@ test('a session directory that cannot be read logs once and starts no run', asyn
   await clock.settle()
 
   expect(seen.runs.length).toBe(1)
-  expect(seen.statuses).toEqual(['[behind]'])
+  expect(seen.statuses).toEqual(['[behind]', '[behind] ⚠️'])
   expect(seen.logs.length).toBe(1)
   expect(seen.logs[0]).toContain('the status check could not run: ')
   expect(seen.sinks).toEqual(['debug'])
@@ -454,7 +492,7 @@ test('a request during a run that fails still gets one more run', async ($, on) 
   expect(seen.runs.length).toBe(3)
   await clock.advance(1_000)
 
-  expect(seen.statuses).toEqual(['[behind]'])
+  expect(seen.statuses).toEqual(['⚠️', '[behind]'])
 })
 
 // --- the row in the prompt hint (#496) ------------------------------------------
@@ -746,8 +784,8 @@ test('a read that fails writes one log line for its repository, and a good read 
   await clock.settle()
 
   expect(seen.logs).toEqual([
-    'issue type guard off for down/r: types read failed',
-    'issue type guard off for slow/r: types read failed',
+    'issue type guard off for down/r: types read failed: exit 1: HTTP 502',
+    'issue type guard off for slow/r: types read failed: the read could not start, or timed out after 5000 ms: no implementation for process.run',
   ])
   expect(seen.sinks).toEqual(['debug', 'debug'])
 })
