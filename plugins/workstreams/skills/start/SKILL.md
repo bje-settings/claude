@@ -23,11 +23,11 @@ Scope: $ARGUMENTS.
   target.
 
   Run `rounds` on the set first ([Where the round stands](#where-the-round-stands)). The
-  target and the note below count only the issues left after it drops the held ones.
+  target and the note below count only the issues left after `start` drops the held ones.
 
-  The remainder can hold more issues than the target. Then say so before the sweep. Give the
-  size of the remainder, the target, and how many issues are past the target. Say that the walk
-  can reach fewer, because it skips blocked issues. Offer a narrower scope: `--label`,
+  The remainder can hold more issues than the target. Then say so before the sweep. Give
+  the size of the remainder, the target, and how many issues are past the target. Say that
+  the walk can reach fewer, because it skips blocked issues. Offer a narrower scope: `--label`,
   `--type`, `--search "created:<range>"`, or a milestone. Do not wait for an answer. Then
   run the `issues` scope on its numbers. Give `/workstreams:sweep` the ordered list and the
   target size.
@@ -60,21 +60,20 @@ Derive it on each call. Write nothing to disk.
    another person's in `others`. With `--all`, every round is in `rounds`.
 
    - One round, with issues, and `outside` and `others` empty: it is the round, in flight.
-   - One round, with a milestone, and `others` empty: it is the round, in flight. Say that the milestone's
-     other open issues are in no round. `outside` is null for a milestone.
-   - An `issues` or free-words scope, and a non-empty `outside`: the held issues are every
-     issue of each round in `rounds` and `others`. Drop them. Do not tick the round in
-     flight. Report each dropped round with its `plan` line, `author` and issues. Go on to
-     the sweep on `outside`. Ask nothing, and do not stop.
-   - An `issues` or free-words scope, an empty `outside`, and a round in `rounds` or
-     `others`: rounds hold every issue. Stop, and name each round, its `plan` line and
+   - One round of the person's, with a milestone: it is the round, in flight. Leave the rounds
+     in `others` alone. Say that the other open issues of the milestone are in no round,
+     except those in `others`. `outside` is null for a milestone.
+   - An `issues` or free-words scope, a non-empty `outside`, and a round in `rounds` or
+     `others`: the held issues are every issue of those rounds. Drop them. Do not tick the
+     round in flight. Report each dropped round with its `plan` line, `author` and issues.
+     Go on to the sweep on `outside`. Ask nothing, and do not stop.
+   - An `issues` or free-words scope, an empty `outside`, and two or more rounds, or a round
+     in `others`: rounds hold every issue. Stop, and name each round, its `plan` line and
      `author`.
    - Two or more of the person's rounds, with a milestone: stop, and name each round and its
      issues.
-   - A milestone with one of the person's rounds, and `others` also holds issues of it: it is
-     the round, in flight, as above. Leave the other rounds alone.
-   - A milestone that holds none of the person's rounds, and `others` holds some of its
-     issues: drop the held issues as above, and go on to the sweep with them as leave-outs.
+   - A milestone with none of the person's rounds, and a round in `others`: drop the issues
+     of those rounds, and report each one as above. Go on to the sweep with them as leave-outs.
    - One or more, with no scope: ask one `AskUserQuestion`. Give one option for
      each round, by its `plan` line and issues, and one option to start a new round. Name
      each round in `others`, with its `author`.
@@ -121,14 +120,15 @@ Derive it on each call. Write nothing to disk.
 ## Order
 
 1. A round in flight: go on at step 3. No round, or a new round: invoke
-   `/workstreams:sweep` with the scope. For free words, also give it the ordered list and
-   the target size. With an `issues` or free-words scope, give it the `outside` numbers, in
-   ranked order, as the scope. With a milestone or no scope, give it the issues of each round in `rounds`
-   and in `others`, to leave out. Together they are the rounds that `rounds --all` names. If it
-   stops, stop: nothing is unblocked, `unavailable` is not empty, or it kept no issue.
+   `/workstreams:sweep`. With an `issues` or free-words scope, give it the `outside`
+   numbers as the scope. For free words, they stay in ranked order, and it also gets the
+   target size. With a milestone or no scope, give it the scope, and the issues of each
+   round in `rounds` and in `others`, to leave out. Together they are the rounds that
+   `rounds --all` names. If it stops, stop: nothing is unblocked, `unavailable` is not
+   empty, or it kept no issue.
    Do not stop at the sweep's report. In the same turn, with no confirmation,
-   invoke `/workstreams:question` with the same scope. After a walk to a target, give it
-   the issues the sweep kept instead. Its plan mode is the approval.
+   invoke `/workstreams:question` with the scope that the sweep took. After a walk to a
+   target, give it the issues the sweep kept instead. Its plan mode is the approval.
    With no approved plan, stop.
 2. `pr <n>`: that pull request is the whole round. Read its state first. `merged` or
    `closed` is a stop. Report it, and dispatch no round. At `review-1` with
