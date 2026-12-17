@@ -22,11 +22,12 @@ Scope: $ARGUMENTS.
   (gh 2.102.0). It is not the fetch size above. The number the person gave replaces the
   target.
 
-  The set can hold more issues than the target. Then say so before the sweep. Give the size of the set, the target, and how many issues are
-  past the target. Say that the walk can reach fewer, because it skips blocked issues.
-  Offer a narrower scope: `--label`, `--type`, `--search "created:<range>"`, or a
-  milestone. Do not wait for an answer. Then run the `issues` scope on its numbers. Give
-  `/workstreams:sweep` the ordered list and the target size.
+  The set can hold more issues than the target. Then say so before the sweep. Give the
+  size of the set, the target, and how many issues are past the target. Say that the walk
+  can reach fewer, because it skips blocked issues. Offer a narrower scope: `--label`,
+  `--type`, `--search "created:<range>"`, or a milestone. Do not wait for an answer. Then
+  run the `issues` scope on its numbers. Give `/workstreams:sweep` the ordered list and the
+  target size.
 
 For other words, and a bare number that names no milestone, judge what the person asked.
 Check each number with `gh issue view`, `gh pr view` or the milestones that `sweep`
