@@ -54,7 +54,7 @@ Runs a round, or continues one, to reviewed draft pull requests. Nothing merges.
 | --- | --- |
 | `/workstreams:start milestone 4` (an example milestone; a bare `4` works too) | The sweep and the question phase, if the round has no plan yet. Then a layer at a time, each reviewed to `done`, then the round end. |
 | `/workstreams:start issues 12 13` (example issues) | The same, for those issues alone. |
-| `/workstreams:start any LSP related issue` (an example focus) | `start` resolves the words to the full issue list with `gh issue list`. It filters with key words, `--label` or `--type`. An empty set is a stop. It ranks the set by the person's criterion and shows it. Then it runs the `issues` scope. The sweep gets the ordered list and a target size. The target is 30, the `gh issue list --limit` default. The number the person gave replaces it. When the set is larger than the target, `start` says so first. It gives the set size, the target, and how many issues are past it. It offers a narrower scope: a label, an issue type, a creation date range, or a milestone. |
+| `/workstreams:start any LSP related issue` (an example focus) | `start` resolves the words to the full issue list with `gh issue list`. It filters with key words, `--label` or `--type`. An empty set is a stop. It ranks the set by the person's criterion and shows it. Then it runs the `issues` scope. The sweep gets the ordered list and a target size. The target is 30, the `gh issue list --limit` default. The number the person gave replaces it. `start` drops the issues that rounds hold first. When the rest is larger than the target, it says so first. It gives the size of the rest, the target, and how many issues are past it. It offers a narrower scope: a label, an issue type, a creation date range, or a milestone. |
 | `/workstreams:start` | The same, over every milestone with open issues. With a round in flight, it asks first: continue that round, or start a new one. |
 | `/workstreams:start pr 260` (an example number) | The review loop on that one pull request, to `done`. No sweep and no plan. |
 
@@ -77,11 +77,13 @@ A round is its issue set. Each issue is in the round of its newest plan comment,
 no other. `start` runs `rounds` with its scope to find the round in flight. A round is in
 flight while one of its issues is open, until a `<round> end,` record follows its plan.
 The older `## Round end: <round>` heading ends a round too (#405).
-A scope that is part in a round and part in none is a stop. A round belongs to the person
-who approved its plan. `start` offers only that person's rounds, and stops on a scope that
-another person's round holds, in whole or in part. With `--all`, it can adopt another
-person's round, after one question (#484). `question` checks the issues once more, over every person's rounds,
-before it posts a plan. So two rounds in one repository, on two issue sets,
+Some issues of a scope can be in a round, and some in none. For an `issues` or free-words
+scope, `start` drops the held issues and sweeps the rest. It asks no question (#580). A
+milestone that holds none of the person's rounds works the same way. A scope that rounds hold
+in full is a stop. A round belongs to the person who approved its plan. `start` offers only
+that person's rounds, and never plans over another person's round. With `--all`, it can adopt
+another person's round, after one question (#484). `question` checks the issues once more,
+over every person's rounds, before it posts a plan. So two rounds in one repository, on two issue sets,
 never act or comment on each other's issues and pull requests. Each round's watch takes
 `--heads` with its own branches. A collision with another round's pull request is named
 in the ruling, with no comment on the other round's issues (#376).

@@ -18,10 +18,7 @@ flowchart TD
     FW --> FW1{set empty?}
     FW1 -->|Yes| FW2([Stop: no issue matches]):::stop
     FW1 -->|No| FW3[Rank the set by the person's criterion; show it.<br/>Target: 30;<br/>the number the person gave replaces it]
-    FW3 --> FW4{set larger than the target?}
-    FW4 -->|Yes| FW5[Say so before the sweep: set size, target, issues past it, narrower scopes;<br/>do not wait for an answer]
-    FW4 -->|No| B
-    FW5 --> B
+    FW3 --> B
     A -->|pr n| P1[That pull request is the whole round]
     P1 --> P0{its state: merged or closed?}
     P0 -->|Yes| P0a([Stop: report the state]):::stop
@@ -36,11 +33,13 @@ flowchart TD
     B --> B0{a fact unread?}
     B0 -->|Yes| B0a([Stop: name it]):::stop
     B0 -->|No| B1{how many rounds?}
-    B1 -->|None, with a scope that only others holds| B1d([Stop: name each round in others,<br/>its plan line and author]):::stop
-    B1 -->|None| C[Invoke /workstreams:sweep with the scope;<br/>for free words, the ordered list and the target size;<br/>with no scope, name each round in others,<br/>and leave out the issues of each round in rounds and others]
-    B1 -->|One or more, with a scope that others also holds| B1e([Stop: name each round,<br/>its plan line and author]):::stop
-    B1 -->|Two or more, with a scope| B1a([Stop: name each round and its issues]):::stop
-    B1 -->|One, and an issue in scope in no round| B1b([Stop: name both parts]):::stop
+    B1 -->|None, and no held issue in scope| C[Free words: say so first when the remainder is larger than the target:<br/>its size, the target, issues past it, narrower scopes; do not wait.<br/>Invoke /workstreams:sweep: for issues or free words, the outside numbers<br/>as the scope, ranked, with the target size for free words;<br/>for a milestone or no scope, the scope and leave out the issues<br/>of each round in rounds and others; with no scope, name each round in others]
+    B1 -->|issues or free words, outside not empty,<br/>and a round in rounds or others, #580| B1d[Drop the held issues; report each dropped round:<br/>plan line, author, issues; ask nothing; the round in flight is not ticked]
+    B1d --> C
+    B1 -->|A milestone with none of the person's rounds,<br/>and a round in others, #580| B1e[Drop the issues of those rounds; report each dropped round]
+    B1e --> C
+    B1 -->|issues or free words, outside empty,<br/>and two or more rounds, or a round in others| B1b([Stop: name each round,<br/>its plan line and author]):::stop
+    B1 -->|Two or more of the person's rounds, with a milestone| B1a([Stop: name each round and its issues]):::stop
     B1 -->|None, and a closed issue whose round did not end| B1c{Read that round's plan and its author:<br/>another person's round?}
     B1c -->|No, or --all and a yes to one question| B1f([Do the round end for it, then stop]):::stop
     B1c -->|Yes, without --all| B1g([Stop: name the issue and the author]):::stop
@@ -49,11 +48,11 @@ flowchart TD
     B3 -->|a round| E0
     C --> C1{sweep stopped?}
     C1 -->|Yes| C2([Stop: report what sweep returned]):::stop
-    C1 -->|No| D[In the same turn, with no confirmation, invoke /workstreams:question;<br/>after a walk to a target, with the issues the sweep kept;<br/>it checks the issues once more before it posts]
+    C1 -->|No| D[In the same turn, with no confirmation, invoke /workstreams:question with the scope the sweep took;<br/>after a walk to a target, with the issues the sweep kept;<br/>it checks the issues once more before it posts]
     D --> D1{plan approved in plan mode?}
     D1 -->|No| D2([Stop: no approved plan]):::stop
     D1 -->|Yes| E
-    B1 -->|One, with a scope, others empty: the round is in flight| E0{the plan read?}
+    B1 -->|One of the person's, with a milestone, others empty or not;<br/>or issues all in it, outside and others empty: the round is in flight| E0{the plan read?}
     E0 -->|No| E0a([Stop: name the issue]):::stop
     E0 -->|Yes| AO{--all, and the round's author<br/>is not the person?}
     AO -->|Yes| AQ([Ask one question before the first tick: name the author<br/>and plannedAt; another session may run it]):::pause
@@ -177,5 +176,5 @@ and pull requests.
 
 A round belongs to the person who approved its plan (#484). `start` adopts another person's
 round only with `--all`, and only after one question. A second plan over that round's issues
-would move them out of it. So a scope that another person's round holds, in whole or in part,
-is a stop.
+would move them out of it. So `start` drops the issues that another person's round holds, and
+sweeps the rest (#580). A scope that rounds hold in full is a stop.
