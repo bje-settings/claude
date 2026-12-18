@@ -1015,7 +1015,7 @@ export interface GhClient {
    * The `merge_queue` rule of `branch`, from the endpoint that
    * {@link GhClient.requiredContexts} reads (ruling 5 on #503). It is a
    * second method, not a wider result, for the reason that
-   * {@link GhClient.requiredReviews} gives. So it is one more request to
+   * {@link GhClient.requiredReviews} gives. So it is one more read of
    * that endpoint.
    *
    * A null `queue` is an answer: no rule of that type applies, or the plan
@@ -3184,8 +3184,8 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
    * ends the read.
    *
    * The plan-limit body counts on page 1 only: it is "no rules". A page
-   * that fails, a page that is not a list, and a full last page at
-   * {@link RULE_PAGES} all give null `rules`, never a short list. A rule
+   * that fails, or that is not a list, gives null `rules`. So does a full
+   * page at {@link RULE_PAGES}. It never gives a short list. A rule
    * dropped in silence is a requirement that a caller reads as absent.
    * `notAList` words the page-1 refusal for the caller, so each read keeps
    * its own sentence.

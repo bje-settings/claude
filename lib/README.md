@@ -522,8 +522,8 @@ stdout and exits non-zero, which `restJson` reads on purpose.
 `requiredContexts`, `requiredReviews`, `mergeMethods` and `mergeQueue` read every page of that
 endpoint (#513), with `per_page=100&page={n}`. A page of fewer than 100 rules ends the read. The
 plan-limit body means "no rules" on page 1 only. A later page that fails, is not a list, or is the
-plan-limit body makes the whole answer `unavailable`, never a short list. The read stops at 20
-pages, and says so in `unavailable`.
+plan-limit body makes the whole answer `unavailable`. It is never a short list. The read stops at
+20 pages, and says so in `unavailable`.
 
 `requiredContexts` unions the contexts of every `required_status_checks` rule. One rule that could
 not be read costs the whole answer, not just its own context, because a required context dropped in
@@ -747,7 +747,7 @@ read that failed is null, with the reason in `unavailable`.
 - `mergeQueue` reads the endpoint of `requiredContexts`, and answers the first `merge_queue`
   rule with its seven parameters in camel case. No such rule, and the plan-limit 403, are a null
   `queue` with no reason. A rule with a parameter of the wrong type costs the read. It is a
-  second method, for the reason `requiredReviews` gives, so it is one more request.
+  second method, for the reason `requiredReviews` gives, so it is one more read.
 - `workflowRunPath` reads `actions/runs/{run}` for the workflow file of one run. A check name is
   not a workflow name: a matrix leg is named by its matrix value. So a caller maps a check to
   its workflow through the run in the check's link.

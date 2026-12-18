@@ -801,7 +801,10 @@ describe('the reads of the branch rules over several pages', () => {
     { type: 'merge_queue', parameters: QUEUE_PARAMETERS },
   ]
 
-  const PAGE_TWO = (page: number) => (page === 1 ? json(fill(100)) : json(WANTED))
+  /** Page 1 is full, page 2 holds the rules, and any other page is a refusal.
+   *  A read that skips or repeats a page is then unavailable. */
+  const PAGE_TWO = (page: number) =>
+    page === 1 ? json(fill(100)) : page === 2 ? json(WANTED) : BROKEN
 
   const reads = [
     {
