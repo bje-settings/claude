@@ -40,6 +40,7 @@ import {
   NO_QUEUE,
   NOT_ACTIONS,
   type NotReady,
+  needsTeamReview,
   noMergeGroup,
   notProven,
   oneLine,
@@ -1087,6 +1088,26 @@ describe('hasTeamRequest', () => {
   })
 })
 
+describe('needsTeamReview', () => {
+  const team = { reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }] }
+  const user = { reviewRequests: [{ __typename: 'User', login: 'octocat' }] }
+
+  it('holds for a team request when the rules ask for a code owner, or were not read', () => {
+    expect(needsTeamReview(team, rule(0, { codeOwner: true }))).toBe(true)
+    expect(needsTeamReview(team, null)).toBe(true)
+  })
+
+  it('does not hold when the rules ask for no code owner, whatever else they ask for', () => {
+    expect(needsTeamReview(team, rule(0))).toBe(false)
+    expect(needsTeamReview(team, rule(2, { threadResolution: true, lastPush: true }))).toBe(false)
+  })
+
+  it('does not hold without a team request', () => {
+    expect(needsTeamReview(user, rule(0, { codeOwner: true }))).toBe(false)
+    expect(needsTeamReview(user, null)).toBe(false)
+  })
+})
+
 describe('unreadableBlock', () => {
   const blocked = (overrides: Partial<PullSummary> = {}): PullSummary => ({
     ...summary(readable()),
@@ -1339,7 +1360,7 @@ describe('statusDocument', () => {
       }),
     ]
     const options = {
-      rules: new Map([['main', rule(1, { threadResolution: true })]]),
+      rules: new Map([['main', rule(1, { codeOwner: true, threadResolution: true })]]),
       threads: new Map([[1, 1]]),
       all: false,
     }
@@ -1455,13 +1476,14 @@ describe('stacks (#469)', () => {
   })
 
   it('keeps a draft and a failed check with --all, and drops the review rules', () => {
-    expect(layerReasons(red, 'missing', 'unresolved', ['vitest'], false)).toEqual([
+    const rules = rule(1, { threadResolution: true })
+    expect(layerReasons(red, 'missing', 'unresolved', rules, ['vitest'], false)).toEqual([
       'is a draft',
       'needs an approval',
       'has unresolved review threads',
       'required check vitest failed',
     ])
-    expect(layerReasons(red, 'missing', 'unresolved', ['vitest'], true)).toEqual([
+    expect(layerReasons(red, 'missing', 'unresolved', rules, ['vitest'], true)).toEqual([
       'is a draft',
       'required check vitest failed',
     ])
@@ -1469,10 +1491,11 @@ describe('stacks (#469)', () => {
 
   it('names a pending team review request on a layer, and drops it with --all', () => {
     const team = { reviewRequests: [{ __typename: 'Team', slug: 'owners' }] }
-    expect(layerReasons(team, 'met', 'resolved', null, false)).toEqual([
+    const owner = rule(0, { codeOwner: true })
+    expect(layerReasons(team, 'met', 'resolved', owner, null, false)).toEqual([
       'has a pending team review request',
     ])
-    expect(layerReasons(team, 'met', 'resolved', null, true)).toEqual([])
+    expect(layerReasons(team, 'met', 'resolved', owner, null, true)).toEqual([])
   })
 
   it('puts a candidate that could not be read in not_ready, in order, with or without --all', () => {

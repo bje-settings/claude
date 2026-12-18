@@ -442,8 +442,9 @@ class StackShepherd {
         })
         return
       }
-      const reasons = layerReasons(read.raw, read.pr.approval, read.pr.threads, contexts, false)
-      layers.push({ number, pr: read.pr, reasons })
+      const { raw, rules, pr } = read
+      const reasons = layerReasons(raw, pr.approval, pr.threads, rules, contexts, false)
+      layers.push({ number, pr, reasons })
     }
     const failing = [
       ...layers
@@ -590,7 +591,9 @@ class StackShepherd {
         })
         return
       }
-      const reasons = layerReasons(read.raw, pr.approval, pr.threads, contexts, false)
+      const reasons = layerReasons(read.raw, pr.approval, pr.threads, read.rules, contexts, false)
+      // "is behind its base" and "checks are <state>" are shepherd's own
+      // rules for a safe merge (#583). They make no claim about the rulesets.
       if (pr.behind) reasons.push('is behind its base')
       if (pr.inSync === false) reasons.push('is out of sync with its branch')
       if (!GREEN.includes(pr.checks.state)) reasons.push(`checks are ${pr.checks.state}`)

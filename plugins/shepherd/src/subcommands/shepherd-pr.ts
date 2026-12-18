@@ -32,7 +32,7 @@
 // gone from the tree. The file and line references below point to what they held at
 // `cd0d515`. This file keeps them because each one says where a rule came
 // from.
-import { GhError, type MergeQueueEntry } from '../lib/gh.ts'
+import { GhError, type MergeQueueEntry, type RequiredReviews } from '../lib/gh.ts'
 import { toplevel } from '../lib/git.ts'
 import type { Writer } from '../lib/streams.ts'
 import {
@@ -826,35 +826,45 @@ export class Shepherd {
 
   // ------------------------------------------------------------ actions ---
 
+  /** The branch whose rules judge `pull`. `missingField` refuses an answer
+   *  without `baseRefName`, so it is a name gh gave. */
+  rulesBaseOf(pull: Record<string, unknown>): string {
+    return this.options.rulesBase ?? String(pull.baseRefName)
+  }
+
   /** The summary of `pull`, with the review rules of its base, and the
-   *  threads when the rules ask for them (#465). `state` and the `blocked`
-   *  reason of `settle` read it. */
-  async reviewed(pull: Record<string, unknown>): Promise<PullSummary> {
-    // `missingField` refuses an answer without `baseRefName`, so it is a
-    // name gh gave.
+   *  threads when the rules ask for them (#465). `rules` are those rules,
+   *  or `null` when they were not read (#583). `state` and the `blocked`
+   *  reason of `settle` read both. */
+  async reviewed(pull: Record<string, unknown>): Promise<{
+    readonly pr: PullSummary
+    readonly rules: RequiredReviews | null
+  }> {
     const err = this.options.context.output.err
-    const base = this.options.rulesBase ?? String(pull.baseRefName)
-    const rules = await readReviewRules(this.options.gh, base, err)
+    const rules = await readReviewRules(this.options.gh, this.rulesBaseOf(pull), err)
     const unresolved =
       rules?.threadResolution === true
         ? await readUnresolvedThreads(this.options.gh, this.options.number, err)
         : null
-    return summary(pull, rules, unresolved)
+    return { pr: summary(pull, rules, unresolved), rules }
   }
 
   /**
    * What `state` reports, with the pull request as gh answered it, or
    * `null` with {@link readErr} set. `shepherd-stack` reads the draft
-   * flag and the rollup of each layer from `raw`.
+   * flag and the rollup of each layer from `raw`. It reads the team reason
+   * from `rules` (#583), which no command prints.
    */
   async stateOf(): Promise<{
     readonly raw: Record<string, unknown>
     readonly detail: string
+    readonly rules: RequiredReviews | null
     readonly pr: PullState & BranchSync
   } | null> {
     const pull = await this.readPull()
     if (pull === null) return null
-    const shaped = await this.withBehind(await this.reviewed(pull))
+    const { pr, rules } = await this.reviewed(pull)
+    const shaped = await this.withBehind(pr)
     const sync = await this.withSync(pull)
     // `missingField` refuses an answer without `headRefOid`, so it is a
     // commit gh named.
@@ -863,7 +873,7 @@ export class Shepherd {
         ? `the pull request's head is out of sync with its branch: headRefOid ` +
           `${String(pull.headRefOid)}, ${String(pull.headRefName)} at ${sync.branchRefOid}`
         : 'read'
-    return { raw: pull, detail, pr: { ...shaped, ...sync } }
+    return { raw: pull, detail, rules, pr: { ...shaped, ...sync } }
   }
 
   async state(): Promise<void> {
@@ -1255,7 +1265,8 @@ export class Shepherd {
   async blockedReason(raw: Record<string, unknown>, detail: string): Promise<string> {
     // `summary` folds a falsy `reviewDecision` to `""`, so `String` is safe.
     if (BLOCKING_REVIEW_DECISIONS.includes(String(summary(raw).reviewDecision))) return detail
-    if (!unreadableBlock(await this.reviewed(raw))) return detail
+    const { pr } = await this.reviewed(raw)
+    if (!unreadableBlock(pr)) return detail
     return `${UNREADABLE_BLOCK}: mergeStateStatus is BLOCKED with approval met and threads resolved`
   }
 

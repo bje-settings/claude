@@ -493,6 +493,15 @@ const standingReviews = (pull: unknown): { state: string; commit: string }[] => 
  * code owner, or when `reviewDecision` names a decision. A ruleset can leave
  * `reviewDecision` empty, so the rules decide too.
  *
+ * `reviewDecision` stays a source beside the rules (#583). It is GitHub's
+ * own verdict. It also shows classic branch protection, which the rules
+ * endpoint does not list.
+ *
+ * A code owner rule with a count of 0 needs one approval (#583). GitHub
+ * asks for it only when the pull request changes a file that has a code
+ * owner. shepherd reads no CODEOWNERS file, so it cannot derive if an owned
+ * file changed.
+ *
  * A required approval is met by `reviewDecision` APPROVED, or by enough
  * standing APPROVED reviews. A code owner rule takes at least one. This
  * does not prove that the approver is a code owner: that needs CODEOWNERS
@@ -809,6 +818,15 @@ export const hasTeamRequest = (pull: unknown): boolean => {
   )
 }
 
+/**
+ * Whether a pending team review request is a reason (#583). It is one when
+ * the rules of the base ask for a code owner review. `rules` is `null` when
+ * they were not read. The request is then a reason too, because nothing
+ * proves that GitHub does not wait for the team.
+ */
+export const needsTeamReview = (pull: unknown, rules: RequiredReviews | null): boolean =>
+  (rules === null || rules.codeOwner) && hasTeamRequest(pull)
+
 /** The reason for a BLOCKED merge state that shepherd has no cause for
  *  (#567). */
 export const UNREADABLE_BLOCK = 'blocked by a ruleset requirement shepherd cannot read'
@@ -853,8 +871,9 @@ export const unreportedRequired = (pull: unknown, contexts: readonly string[] | 
 
 /**
  * Why one open layer of a stack is not ready, from its approval and threads
- * by the rules of the stack base (ruling 4 on #469). A team review request
- * is a reason too (#567). `--all` drops the review, thread and team
+ * by the rules of the stack base (ruling 4 on #469). `rules` are those
+ * rules, and {@link needsTeamReview} reads them for a team review request
+ * (#583). `--all` drops the review, thread and team
  * reasons, as it does for a pull request. A draft and a
  * failed required check still count. A null verdict, from a read that
  * failed, proves nothing missing.
@@ -863,6 +882,7 @@ export const layerReasons = (
   pull: unknown,
   approval: Approval | null,
   threads: Threads | null,
+  rules: RequiredReviews | null,
   contexts: readonly string[] | null,
   all: boolean,
 ): string[] => {
@@ -870,7 +890,7 @@ export const layerReasons = (
   if (isTruthy(field(pull, 'isDraft'))) reasons.push(IS_DRAFT)
   if (!all && approval === 'missing') reasons.push(NEEDS_APPROVAL)
   if (!all && threads === 'unresolved') reasons.push(UNRESOLVED_THREADS)
-  if (!all && hasTeamRequest(pull)) reasons.push(TEAM_REVIEW)
+  if (!all && needsTeamReview(pull, rules)) reasons.push(TEAM_REVIEW)
   return [...reasons, ...failedRequired(pull, contexts).map(failedCheck)]
 }
 
@@ -929,6 +949,7 @@ export const stackFailing = (
               read.rows.get(layer.number),
               approvalOf(read.rows.get(layer.number), rules),
               threadsOf(rules, threads.get(layer.number) ?? null),
+              rules,
               read.contexts,
               all,
             ),
@@ -1038,7 +1059,7 @@ export interface StatusOptions {
  * Without `--all`, a pull request whose approval is `missing`, or whose
  * threads are `unresolved`, is not a target either. It goes to
  * `not_ready`, in the same order, with each reason, so the report can name
- * it (#465). A team in `reviewRequests` is a reason too (#567).
+ * it (#465). {@link needsTeamReview} gives the team reason (#583).
  *
  * `pulls` holds the full row of each candidate. Each row in `unread` goes to
  * `not_ready` as "could not be read", also with `--all` (#552).
@@ -1077,15 +1098,12 @@ export const statusDocument = (
       })
       continue
     }
-    const shaped = summary(
-      pull,
-      options.rules.get(baseOf(pull)) ?? null,
-      options.threads.get(Number(field(pull, 'number'))) ?? null,
-    )
+    const rules = options.rules.get(baseOf(pull)) ?? null
+    const shaped = summary(pull, rules, options.threads.get(Number(field(pull, 'number'))) ?? null)
     const reasons: NotReadyReason[] = []
     if (shaped.approval === 'missing') reasons.push(NEEDS_APPROVAL)
     if (shaped.threads === 'unresolved') reasons.push(UNRESOLVED_THREADS)
-    if (hasTeamRequest(pull)) reasons.push(TEAM_REVIEW)
+    if (needsTeamReview(pull, rules)) reasons.push(TEAM_REVIEW)
     if (options.all || reasons.length === 0) {
       targets.push(shaped)
     } else {

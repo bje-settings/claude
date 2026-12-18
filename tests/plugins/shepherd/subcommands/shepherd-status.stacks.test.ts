@@ -36,6 +36,16 @@ const ONE_APPROVAL: GhResults['requiredReviews'] = {
   unavailable: null,
 }
 
+/** A code owner review, with a count of 0. */
+const CODE_OWNER: GhResults['requiredReviews'] = {
+  reviews: { approvals: 0, codeOwner: true, threadResolution: false, lastPush: false },
+  unavailable: null,
+}
+
+/** A pending review request for a team, and an approval from outside it. */
+const TEAM = [{ __typename: 'Team', name: 'Owners', slug: 'owners' }]
+const APPROVED = [{ author: { login: 'a' }, state: 'APPROVED', commit: { oid: 'x' } }]
+
 const REQUIRED: GhResults['requiredContexts'] = { contexts: ['vitest'], unavailable: null }
 
 /** A check run of `name` in `conclusion`, or still running. */
@@ -227,14 +237,19 @@ it('leaves out a stack with a missing approval or an unresolved thread, but not 
 
 it('leaves out a stack whose layer has a pending team review request, but not with --all', async () => {
   // Ruling 2 on #567: a layer gets the reason as a pull request does. A user
-  // request on the other layer gives no reason.
+  // request on the other layer gives no reason. The own base of #471 asks
+  // for no code owner, so only the rules of the stack base give the reason.
   const prs = [
-    layer(470, { reviewRequests: [{ __typename: 'User', login: 'octocat' }] }),
-    layer(471, { reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }] }),
+    layer(470, {
+      reviews: APPROVED,
+      reviewRequests: [{ __typename: 'User', login: 'octocat' }],
+    }),
+    layer(471, { reviews: APPROVED, reviewRequests: TEAM }),
   ]
+  const rules = (branch: string) => (branch === 'main' ? CODE_OWNER : NO_RULE)
 
-  const plain = await status(serve(prs))
-  const forced = await status(serve(prs), '--all')
+  const plain = await status(serve(prs, {}, rules))
+  const forced = await status(serve(prs, {}, rules), '--all')
 
   expect(plain.document.targets).toEqual([])
   expect(plain.document.not_ready).toEqual([
@@ -242,6 +257,28 @@ it('leaves out a stack whose layer has a pending team review request, but not wi
   ])
   expect(forced.document.targets).toEqual([TARGET])
   expect(forced.document.not_ready).toEqual([])
+})
+
+it('keeps a stack with a pending team review request when the stack base asks for no code owner', async () => {
+  // #583. The own base of #471 asks for a code owner, and does not count.
+  const prs = [layer(470), layer(471, { reviews: APPROVED, reviewRequests: TEAM })]
+  const rules = (branch: string) => (branch === 'main' ? NO_RULE : CODE_OWNER)
+
+  const ran = await status(serve(prs, {}, rules))
+
+  expect(ran.document.targets).toEqual([TARGET])
+  expect(ran.document.not_ready).toEqual([])
+})
+
+it('keeps the team reason of a layer when the rules of the stack base cannot be read', async () => {
+  const prs = [layer(470), layer(471, { reviewRequests: TEAM })]
+
+  const ran = await status(serve(prs, {}, () => ({ reviews: null, unavailable: 'gh: HTTP 502' })))
+
+  expect(ran.document.targets).toEqual([])
+  expect(ran.document.not_ready).toEqual([
+    { ...STACK, failing: [{ number: 471, reasons: ['has a pending team review request'] }] },
+  ])
 })
 
 it('judges an upper layer by the rules of the stack base, not of its own base', async () => {
