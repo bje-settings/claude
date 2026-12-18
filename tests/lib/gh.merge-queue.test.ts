@@ -91,7 +91,10 @@ describe('mergeQueue', () => {
       queue: QUEUE_RULE,
       unavailable: null,
     })
-    expect(calls[1]).toEqual(['api', 'repos/bje-settings/claude/rules/branches/spike%2Fqueue'])
+    expect(calls[1]).toEqual([
+      'api',
+      'repos/bje-settings/claude/rules/branches/spike%2Fqueue?per_page=100&page=1',
+    ])
   })
 
   it('takes the first merge_queue rule when two rulesets each carry one', async () => {
@@ -730,5 +733,169 @@ describe('enqueuePullRequest', () => {
         failure: 'unsent',
       },
     )
+  })
+})
+
+// The four reads of the branch rules take every page (#513). A runner that
+// answers by the page in the path stands in for `gh`, so no test here
+// depends on how many calls a read makes or in which order.
+describe('the reads of the branch rules over several pages', () => {
+  const BRANCH = 'spike/rules'
+  const PAGE_PATH = /\/rules\/branches\/spike%2Frules\?per_page=100&page=(\d+)$/
+  const PLAN_LIMIT = json(
+    {
+      message: 'Upgrade to GitHub Pro or make this repository public to enable this feature.',
+      status: '403',
+    },
+    { status: 1, stderr: 'gh: Upgrade (HTTP 403)\n' },
+  )
+
+  /** A client whose rules endpoint answers `pageOf(page)`. A path that is
+   *  not the 100-rule page of this branch is a refusal. */
+  const clientPaging = (pageOf: (page: number) => RunResult): GhClient => {
+    const run: Runner = async (_command, args = []) => {
+      const path = args[1] ?? ''
+      if (args[0] === 'api' && path.includes('/rules/branches/')) {
+        const match = PAGE_PATH.exec(path)
+        return match === null ? BROKEN : pageOf(Number(match[1]))
+      }
+      if (args[1] === 'graphql') {
+        return json({
+          data: {
+            repository: {
+              mergeCommitAllowed: true,
+              squashMergeAllowed: true,
+              rebaseMergeAllowed: true,
+            },
+          },
+        })
+      }
+      return REPO
+    }
+    return createGhClient({ run })
+  }
+
+  const FILLER = { type: 'deletion' }
+  const fill = (count: number, ...rules: readonly unknown[]) => [
+    ...rules,
+    ...Array.from({ length: count - rules.length }, () => FILLER),
+  ]
+
+  /** One rule for each read: a context, a review rule that limits the merge
+   *  methods, and a queue. */
+  const WANTED = [
+    {
+      type: 'required_status_checks',
+      parameters: { required_status_checks: [{ context: 'late' }] },
+    },
+    {
+      type: 'pull_request',
+      parameters: {
+        required_approving_review_count: 2,
+        require_code_owner_review: true,
+        required_review_thread_resolution: false,
+        require_last_push_approval: false,
+        allowed_merge_methods: ['squash'],
+      },
+    },
+    { type: 'merge_queue', parameters: QUEUE_PARAMETERS },
+  ]
+
+  const PAGE_TWO = (page: number) => (page === 1 ? json(fill(100)) : json(WANTED))
+
+  const reads = [
+    {
+      name: 'requiredContexts',
+      read: (gh: GhClient) => gh.requiredContexts({ branch: BRANCH }),
+      found: { contexts: ['late'], unavailable: null },
+      none: { contexts: [] },
+      notAList: `the rules for ${BRANCH} were not a list of rules`,
+    },
+    {
+      name: 'requiredReviews',
+      read: (gh: GhClient) => gh.requiredReviews({ branch: BRANCH }),
+      found: {
+        reviews: { approvals: 2, codeOwner: true, threadResolution: false, lastPush: false },
+        unavailable: null,
+      },
+      none: { reviews: null },
+      notAList: `the rules for ${BRANCH} were not a list of rules`,
+    },
+    {
+      name: 'mergeMethods',
+      read: (gh: GhClient) => gh.mergeMethods({ branch: BRANCH }),
+      found: { methods: ['squash'], unavailable: null },
+      none: { methods: null },
+      notAList: `the merge methods of the rules for ${BRANCH} could not be read`,
+    },
+    {
+      name: 'mergeQueue',
+      read: (gh: GhClient) => gh.mergeQueue({ branch: BRANCH }),
+      found: { queue: QUEUE_RULE, unavailable: null },
+      none: { queue: null },
+      notAList: `the rules for ${BRANCH} were not a list of rules`,
+    },
+  ] as const
+
+  describe.each(reads)('$name', ({ read, found, none, notAList }) => {
+    it('finds its rule on page 2, after 100 rules on page 1', async () => {
+      const gh = clientPaging(PAGE_TWO)
+
+      await expect(read(gh)).resolves.toEqual(found)
+    })
+
+    it('answers in full for exactly 100 rules and an empty page after them', async () => {
+      const gh = clientPaging((page) => (page === 1 ? json(fill(100, ...WANTED)) : json([])))
+
+      await expect(read(gh)).resolves.toEqual(found)
+    })
+
+    it('is unavailable when page 2 fails, never a short answer', async () => {
+      const gh = clientPaging((page) => (page === 1 ? json(fill(100, ...WANTED)) : BROKEN))
+
+      await expect(read(gh)).resolves.toEqual({ ...none, unavailable: 'gh: HTTP 502' })
+    })
+
+    it('is unavailable when page 2 is not a list', async () => {
+      const gh = clientPaging((page) => (page === 1 ? json(fill(100, ...WANTED)) : json({})))
+
+      await expect(read(gh)).resolves.toEqual({ ...none, unavailable: notAList })
+    })
+
+    it('is unavailable when page 2 is the plan-limit body, which counts on page 1 only', async () => {
+      const gh = clientPaging((page) => (page === 1 ? json(fill(100, ...WANTED)) : PLAN_LIMIT))
+
+      const answer = await read(gh)
+
+      expect(answer).toMatchObject(none)
+      expect(answer.unavailable).toEqual(expect.any(String))
+    })
+
+    it('reads a plan-limit body on page 1 as no rules', async () => {
+      const gh = clientPaging(() => PLAN_LIMIT)
+
+      const answer = await read(gh)
+
+      expect(answer.unavailable).toBeNull()
+    })
+
+    it('reads 20 pages, and a short 20th page is a complete answer', async () => {
+      const gh = clientPaging((page) =>
+        page < 20 ? json(fill(100)) : json(fill(1, ...WANTED.slice(0, 1))),
+      )
+
+      const answer = await read(gh)
+
+      expect(answer.unavailable).toBeNull()
+    })
+
+    it('is unavailable when page 20 is still full, and reads no page 21', async () => {
+      const gh = clientPaging((page) => (page <= 20 ? json(fill(100)) : json(WANTED)))
+
+      await expect(read(gh)).resolves.toEqual({
+        ...none,
+        unavailable: `the rules for ${BRANCH} fill 20 pages, the most this reads`,
+      })
+    })
   })
 })

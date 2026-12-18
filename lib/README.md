@@ -519,6 +519,12 @@ words and a status of 403. Any other answer that is not a list stays
 `(403: Resource not accessible by personal access token)`. `gh api` prints that body to
 stdout and exits non-zero, which `restJson` reads on purpose.
 
+`requiredContexts`, `requiredReviews`, `mergeMethods` and `mergeQueue` read every page of that
+endpoint (#513), with `per_page=100&page={n}`. A page of fewer than 100 rules ends the read. The
+plan-limit body means "no rules" on page 1 only. A later page that fails, is not a list, or is the
+plan-limit body makes the whole answer `unavailable`, never a short list. The read stops at 20
+pages, and says so in `unavailable`.
+
 `requiredContexts` unions the contexts of every `required_status_checks` rule. One rule that could
 not be read costs the whole answer, not just its own context, because a required context dropped in
 silence is a pull request reported green that the ruleset would in fact refuse.

@@ -200,7 +200,10 @@ describe('mergeMethods', () => {
     expect(calls[1]?.args.at(-1)).toContain(
       'mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed',
     )
-    expect(calls[3]?.args).toEqual(['api', 'repos/bje-settings/claude/rules/branches/wktr-461%2Fa'])
+    expect(calls[3]?.args).toEqual([
+      'api',
+      'repos/bje-settings/claude/rules/branches/wktr-461%2Fa?per_page=100&page=1',
+    ])
     expect(answer).toEqual({ methods: ['merge', 'squash'], unavailable: null })
   })
 

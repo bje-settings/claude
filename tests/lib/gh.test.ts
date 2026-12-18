@@ -1972,7 +1972,10 @@ describe('the review loop reads', () => {
 
       const result = await gh.requiredContexts({ branch: 'main' })
 
-      expect(calls[1]?.args).toEqual(['api', 'repos/acme/widgets/rules/branches/main'])
+      expect(calls[1]?.args).toEqual([
+        'api',
+        'repos/acme/widgets/rules/branches/main?per_page=100&page=1',
+      ])
       // Unioned and deduplicated, in the order the rules name them: two
       // rulesets that name the same context require it once.
       expect(result).toEqual({ contexts: ['vitest', 'types', 'biome'], unavailable: null })
@@ -1983,7 +1986,9 @@ describe('the review loop reads', () => {
 
       await gh.requiredContexts({ branch: 'spike/context-audit' })
 
-      expect(calls[1]?.args[1]).toBe('repos/acme/widgets/rules/branches/spike%2Fcontext-audit')
+      expect(calls[1]?.args[1]).toBe(
+        'repos/acme/widgets/rules/branches/spike%2Fcontext-audit?per_page=100&page=1',
+      )
     })
 
     it('answers an empty list for a branch no ruleset covers, which is an answer', async () => {
@@ -2222,7 +2227,7 @@ describe('the review loop reads', () => {
 
       expect(calls[1]?.args).toEqual([
         'api',
-        'repos/acme/widgets/rules/branches/spike%2Fcontext-audit',
+        'repos/acme/widgets/rules/branches/spike%2Fcontext-audit?per_page=100&page=1',
       ])
     })
 

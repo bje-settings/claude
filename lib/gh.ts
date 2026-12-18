@@ -817,6 +817,11 @@ export interface GhClient {
    *
    * An EMPTY list is an answer, not a failure: it says no ruleset requires
    * anything of that branch. Never throws, for {@link PagedResult}'s reason.
+   *
+   * This reads every page of the rules, 100 to a page. A page that fails
+   * makes the whole answer `unavailable`, never a short list. This holds
+   * for {@link GhClient.requiredReviews}, {@link GhClient.mergeMethods} and
+   * {@link GhClient.mergeQueue} too (#513).
    */
   requiredContexts(query: { readonly branch: string }): Promise<GhResults['requiredContexts']>
   /**
@@ -1307,6 +1312,17 @@ const JOB_PAGE = 100
  * says so in `unavailable`, rather than by a silent truncation of the rows.
  */
 const JOB_PAGES = 20
+
+/** How many rules one page of `rules/branches/<branch>` asks for: REST's
+ *  largest page. The default is 30. */
+const RULE_PAGE = 100
+
+/**
+ * How many pages of rules the reads of a branch's rules take, before they
+ * stop and say so. This is the rule of {@link JOB_PAGES}: a reply that stays
+ * full is a loop this process would never leave. 20 pages is 2,000 rules.
+ */
+const RULE_PAGES = 20
 
 /** Every value {@link IssueState} can hold, as a `Record`, not a bare array
  *  literal. A new member added to the union with no key here to match it is
@@ -2472,7 +2488,7 @@ const NO_REVIEW_RULE: RequiredReviews = {
  * absent.
  */
 const requiredReviewsOf = (rules: readonly unknown[]): RequiredReviews | null => {
-  const found = { approvals: 0, codeOwner: false, threadResolution: false, lastPush: false }
+  const found = { ...NO_REVIEW_RULE }
   for (const entry of rules) {
     const rule = asRecord(entry)
     if (rule?.type !== 'pull_request') continue
@@ -3162,6 +3178,53 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
     }
   }
 
+  /**
+   * Every rule that applies to `branch`, from all pages of
+   * `rules/branches/<branch>`, or the reason there is none. A short page
+   * ends the read.
+   *
+   * The plan-limit body counts on page 1 only: it is "no rules". A page
+   * that fails, a page that is not a list, and a full last page at
+   * {@link RULE_PAGES} all give null `rules`, never a short list. A rule
+   * dropped in silence is a requirement that a caller reads as absent.
+   * `notAList` words the page-1 refusal for the caller, so each read keeps
+   * its own sentence.
+   *
+   * The branch is percent-encoded into the path, because a branch name may
+   * carry a `/` (`spike/context-audit`). An unencoded one would name a path
+   * segment that is not the branch, and answer 404 for a branch that exists.
+   */
+  const branchRules = async (
+    branch: string,
+    notAList: (body: unknown) => string,
+  ): Promise<{
+    readonly rules: readonly unknown[] | null
+    readonly unavailable: string | null
+  }> => {
+    const parts = await repositoryParts()
+    if (parts.unavailable !== null) return { rules: null, unavailable: parts.unavailable }
+    const path = `rules/branches/${encodeURIComponent(branch)}?per_page=${RULE_PAGE}`
+    const rules: unknown[] = []
+    for (let page = 1; ; page += 1) {
+      const answer = await restJsonOf(parts, `${path}&page=${page}`)
+      if (answer.unavailable !== null) return { rules: null, unavailable: answer.unavailable }
+      if (page === 1 && isPlanLimit(answer.value)) return { rules: [], unavailable: null }
+      if (!Array.isArray(answer.value)) return { rules: null, unavailable: notAList(answer.value) }
+      rules.push(...answer.value)
+      if (answer.value.length < RULE_PAGE) return { rules, unavailable: null }
+      if (page === RULE_PAGES) {
+        return {
+          rules: null,
+          unavailable: `the rules for ${branch} fill ${RULE_PAGES} pages, the most this reads`,
+        }
+      }
+    }
+  }
+
+  /** The page-1 refusal of {@link branchRules} that names the body. */
+  const rulesNotAList = (branch: string) => (body: unknown) =>
+    `the rules for ${branch} were not a list of rules${errorBodyOf(body)}`
+
   // This binds a `const` and returns it, rather than write a plain
   // `return`, because `issueStates` reads the repository through
   // `client.viewRepository` (round 6's ruling on #170: "the existing
@@ -3408,21 +3471,12 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
         readPullRequestLink,
       ),
 
-    // The branch is percent-encoded into the path, because a branch name
-    // may carry a `/` (`spike/context-audit`). An unencoded one would name
-    // a path segment that is not the branch, and answer 404 for a branch
-    // that exists.
+    // All four reads of the branch rules take every page, through
+    // `branchRules`.
     requiredContexts: async (query) => {
-      const answer = await restJson(`rules/branches/${encodeURIComponent(query.branch)}`)
-      if (answer.unavailable !== null) return { contexts: [], unavailable: answer.unavailable }
-      if (isPlanLimit(answer.value)) return { contexts: [], unavailable: null }
-      if (!Array.isArray(answer.value)) {
-        return {
-          contexts: [],
-          unavailable: `the rules for ${query.branch} were not a list of rules${errorBodyOf(answer.value)}`,
-        }
-      }
-      const contexts = requiredContextsOf(answer.value)
+      const answer = await branchRules(query.branch, rulesNotAList(query.branch))
+      if (answer.rules === null) return { contexts: [], unavailable: answer.unavailable }
+      const contexts = requiredContextsOf(answer.rules)
       if (contexts === null) {
         return {
           contexts: [],
@@ -3435,18 +3489,9 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
     // The same read and the same refusals as `requiredContexts`, with the
     // `pull_request` rule as the answer.
     requiredReviews: async (query) => {
-      const answer = await restJson(`rules/branches/${encodeURIComponent(query.branch)}`)
-      if (answer.unavailable !== null) return { reviews: null, unavailable: answer.unavailable }
-      if (isPlanLimit(answer.value)) {
-        return { reviews: NO_REVIEW_RULE, unavailable: null }
-      }
-      if (!Array.isArray(answer.value)) {
-        return {
-          reviews: null,
-          unavailable: `the rules for ${query.branch} were not a list of rules${errorBodyOf(answer.value)}`,
-        }
-      }
-      const reviews = requiredReviewsOf(answer.value)
+      const answer = await branchRules(query.branch, rulesNotAList(query.branch))
+      if (answer.rules === null) return { reviews: null, unavailable: answer.unavailable }
+      const reviews = requiredReviewsOf(answer.rules)
       if (reviews === null) {
         return {
           reviews: null,
@@ -3648,16 +3693,11 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
           unavailable: 'the merge settings of the repository could not be read',
         }
       }
-      const answer = await restJson(`rules/branches/${encodeURIComponent(query.branch)}`)
-      if (answer.unavailable !== null) return { methods: null, unavailable: answer.unavailable }
-      const rules = isPlanLimit(answer.value) ? [] : answer.value
-      const allowed = Array.isArray(rules) ? ruleMergeMethodsOf(rules) : null
-      if (allowed === null) {
-        return {
-          methods: null,
-          unavailable: `the merge methods of the rules for ${query.branch} could not be read`,
-        }
-      }
+      const unread = `the merge methods of the rules for ${query.branch} could not be read`
+      const answer = await branchRules(query.branch, () => unread)
+      if (answer.rules === null) return { methods: null, unavailable: answer.unavailable }
+      const allowed = ruleMergeMethodsOf(answer.rules)
+      if (allowed === null) return { methods: null, unavailable: unread }
       return { methods: allowed.filter((method) => flags[method] === true), unavailable: null }
     },
 
@@ -3788,16 +3828,9 @@ export const createGhClient = (options: GhClientOptions = {}): GhClient => {
     // The same read and the same refusals as `requiredContexts`, with the
     // `merge_queue` rule as the answer. A plan limit is "no queue".
     mergeQueue: async (query) => {
-      const answer = await restJson(`rules/branches/${encodeURIComponent(query.branch)}`)
-      if (answer.unavailable !== null) return { queue: null, unavailable: answer.unavailable }
-      const rules = isPlanLimit(answer.value) ? [] : answer.value
-      if (!Array.isArray(rules)) {
-        return {
-          queue: null,
-          unavailable: `the rules for ${query.branch} were not a list of rules${errorBodyOf(answer.value)}`,
-        }
-      }
-      const queue = mergeQueueOf(rules)
+      const answer = await branchRules(query.branch, rulesNotAList(query.branch))
+      if (answer.rules === null) return { queue: null, unavailable: answer.unavailable }
+      const queue = mergeQueueOf(answer.rules)
       if (queue === undefined) {
         return {
           queue: null,
