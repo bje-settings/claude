@@ -832,13 +832,17 @@ export const needsTeamReview = (pull: unknown, rules: RequiredReviews | null): b
 export const UNREADABLE_BLOCK = 'blocked by a ruleset requirement shepherd cannot read'
 
 /**
- * Whether a BLOCKED pull request has no cause that shepherd can read. The
- * checks passed, the approval is `met`, and the threads are `resolved`.
- * GitHub can still block on a rule that it does not show, such as a code
- * owner review (#567).
+ * Whether the verdicts of a BLOCKED pull request show no cause. The checks
+ * `passed`, or there are `none`. The approval and the threads are satisfied,
+ * or the rules do not ask for them (#583). A null verdict was not read, so
+ * it is not satisfied. GitHub can still block on a rule that it does not
+ * show, such as a code owner review (#567). {@link unreportedRequired}
+ * names a required check with no row, which no verdict shows.
  */
 export const unreadableBlock = (pull: PullSummary): boolean =>
-  pull.checks.state === 'passed' && pull.approval === 'met' && pull.threads === 'resolved'
+  ['passed', 'none'].includes(pull.checks.state) &&
+  (pull.approval === 'met' || pull.approval === 'not_required') &&
+  (pull.threads === 'resolved' || pull.threads === 'not_required')
 
 /** Why a layer of a stack is not ready (#469). */
 export const IS_DRAFT = 'is a draft'
@@ -846,6 +850,9 @@ export const NOT_OPEN = 'is closed'
 
 /** The reason for a required check of the stack base that failed. */
 export const failedCheck = (name: string): string => `required check ${name} failed`
+
+/** The reason for a required check with no row in the rollup. */
+export const unreportedCheck = (name: string): string => `required check ${name} has not reported`
 
 /**
  * The required contexts that failed on the head of `pull`: a rollup row of
@@ -861,7 +868,8 @@ export const failedRequired = (pull: unknown, contexts: readonly string[] | null
 /**
  * The required contexts with no row at all in the rollup of `pull`.
  * `shepherd-stack wait` waits for these, and `merge` refuses on them.
- * `null` contexts name none.
+ * `shepherd-pr settle` names them as the cause of a block (#583). `null`
+ * contexts name none, which does not prove that each check reported.
  */
 export const unreportedRequired = (pull: unknown, contexts: readonly string[] | null): string[] => {
   const raw = field(pull, 'statusCheckRollup')

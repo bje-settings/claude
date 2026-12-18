@@ -116,6 +116,23 @@ export const NO_RULE: GhResults['requiredReviews'] = {
   unavailable: null,
 }
 
+/** Rules that require one approval. */
+export const ONE_APPROVAL: GhResults['requiredReviews'] = {
+  reviews: { approvals: 1, codeOwner: false, threadResolution: false, lastPush: false },
+  unavailable: null,
+}
+
+/** Rules that require no status check, as `requiredContexts` answers them. */
+export const NO_CONTEXT: GhResults['requiredContexts'] = { contexts: [], unavailable: null }
+
+/** A captured pull request that is BLOCKED because its base requires an
+ *  approval. The capture recorded no rule. With no rule at all, `settle` now
+ *  answers "cannot read" (#583), and `shepherd-pr.settle.test.ts` pins that
+ *  text. A known cause keeps the text of the Python. */
+const BLOCKED_ON_APPROVAL: GhServerOptions = {
+  replies: { requiredReviews: ONE_APPROVAL, requiredContexts: NO_CONTEXT },
+}
+
 /** A compare GitHub would not answer. `compareCommits` never throws. */
 export const UNAVAILABLE: GhResults['compareCommits'] = {
   comparison: null,
@@ -374,6 +391,9 @@ export const ARRANGEMENTS: Record<string, GhServerOptions> = {
       ),
     },
   },
+  settle_reports_blocked_naming_the_merge_state: BLOCKED_ON_APPROVAL,
+  settle_says_a_bound_override_was_ignored: BLOCKED_ON_APPROVAL,
+  settle_says_a_poll_override_was_ignored: BLOCKED_ON_APPROVAL,
   wait_answers_failed_and_carries_the_log_tail: {
     replies: { readFailedRunLog: 'line 1\nline 2\nline 3\n' },
   },

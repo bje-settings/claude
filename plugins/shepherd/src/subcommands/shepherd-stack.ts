@@ -29,6 +29,7 @@ import {
   readRequiredContexts,
   type ShepherdContext,
   type ShepherdExit,
+  unreportedCheck,
   unreportedRequired,
 } from '../shepherd.ts'
 import {
@@ -597,9 +598,7 @@ class StackShepherd {
       if (pr.behind) reasons.push('is behind its base')
       if (pr.inSync === false) reasons.push('is out of sync with its branch')
       if (!GREEN.includes(pr.checks.state)) reasons.push(`checks are ${pr.checks.state}`)
-      for (const name of unreportedRequired(read.raw, contexts)) {
-        reasons.push(`required check ${name} has not reported`)
-      }
+      reasons.push(...unreportedRequired(read.raw, contexts).map(unreportedCheck))
       if (reasons.length > 0) failing.push({ number, reasons })
     }
     failing.push(...this.closed(stack))

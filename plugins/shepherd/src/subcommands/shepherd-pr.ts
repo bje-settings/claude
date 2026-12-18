@@ -45,6 +45,7 @@ import {
   oneLine,
   type PullSummary,
   pendingRuns,
+  readRequiredContexts,
   readReviewRules,
   readUnresolvedThreads,
   type ShepherdContext,
@@ -53,6 +54,7 @@ import {
   tailLines,
   UNREADABLE_BLOCK,
   unreadableBlock,
+  unreportedCheck,
   unreportedRequired,
 } from '../shepherd.ts'
 
@@ -1258,16 +1260,27 @@ export class Shepherd {
   /**
    * The reason for a `blocked` verdict. A blocking `reviewDecision` is a
    * known cause, so its reason stays. A BLOCKED merge state alone gets the
-   * review rules and the threads, through {@link reviewed}. Then
-   * {@link unreadableBlock} decides if no cause is left (#567). Only a
-   * `blocked` verdict makes these reads.
+   * review rules and the threads, through {@link reviewed}, and then the
+   * required checks (#583). Rules or checks that could not be read prove
+   * nothing, so the reason stays too. A required check that has not reported
+   * is a cause, so the reason names it. Then {@link unreadableBlock} decides
+   * if no cause is left (#567). Only a `blocked` verdict makes these reads.
    */
   async blockedReason(raw: Record<string, unknown>, detail: string): Promise<string> {
     // `summary` folds a falsy `reviewDecision` to `""`, so `String` is safe.
     if (BLOCKING_REVIEW_DECISIONS.includes(String(summary(raw).reviewDecision))) return detail
-    const { pr } = await this.reviewed(raw)
+    const { pr, rules } = await this.reviewed(raw)
+    if (rules === null) return detail
+    const { gh, context } = this.options
+    const contexts = await readRequiredContexts(gh, this.rulesBaseOf(raw), context.output.err)
+    if (contexts === null) return detail
+    const unreported = unreportedRequired(raw, contexts)
+    if (unreported.length > 0) return [detail, ...unreported.map(unreportedCheck)].join(' and ')
     if (!unreadableBlock(pr)) return detail
-    return `${UNREADABLE_BLOCK}: mergeStateStatus is BLOCKED with approval met and threads resolved`
+    return (
+      `${UNREADABLE_BLOCK}: mergeStateStatus is BLOCKED with approval ${pr.approval} and ` +
+      `threads ${pr.threads}`
+    )
   }
 
   async settle(): Promise<void> {

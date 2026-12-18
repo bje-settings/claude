@@ -1122,13 +1122,18 @@ describe('unreadableBlock', () => {
     expect(unreadableBlock(blocked({ checks: passed }))).toBe(true)
   })
 
-  it('does not hold when any one of the three facts is different', () => {
-    expect(unreadableBlock(blocked())).toBe(false)
+  it('holds when there are no checks, or the rules ask for no approval or no resolved threads', () => {
+    expect(unreadableBlock(blocked({ checks: { ...passed, state: 'none' } }))).toBe(true)
+    expect(unreadableBlock(blocked({ checks: passed, approval: 'not_required' }))).toBe(true)
+    expect(unreadableBlock(blocked({ checks: passed, threads: 'not_required' }))).toBe(true)
+  })
+
+  it('does not hold when one verdict is a cause, or was not read', () => {
     expect(unreadableBlock(blocked({ checks: { ...passed, state: 'failed' } }))).toBe(false)
-    expect(unreadableBlock(blocked({ checks: passed, approval: 'not_required' }))).toBe(false)
+    expect(unreadableBlock(blocked({ checks: { ...passed, state: 'pending' } }))).toBe(false)
     expect(unreadableBlock(blocked({ checks: passed, approval: 'missing' }))).toBe(false)
     expect(unreadableBlock(blocked({ checks: passed, approval: null }))).toBe(false)
-    expect(unreadableBlock(blocked({ checks: passed, threads: 'not_required' }))).toBe(false)
+    expect(unreadableBlock(blocked({ checks: passed, threads: 'unresolved' }))).toBe(false)
     expect(unreadableBlock(blocked({ checks: passed, threads: null }))).toBe(false)
   })
 })

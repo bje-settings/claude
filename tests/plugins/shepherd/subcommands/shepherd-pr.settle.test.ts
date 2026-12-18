@@ -15,7 +15,9 @@ import {
   closedPipe,
   divergence,
   drive,
+  NO_CONTEXT,
   NO_RULE,
+  ONE_APPROVAL,
   REPOSITORY,
   recording,
   settleEnv,
@@ -73,9 +75,13 @@ it('blocks on a merge state that turned BLOCKED mid-poll', async () => {
     argv: [repo, '1', 'settle'],
     env: settleEnv(sandbox, '8'),
     gh: createGhServer({
-      // No rule requires an approval or resolved threads. So approval and
-      // threads are `not_required`, and the reason stays as it was.
-      replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
+      // The rules require an approval that is missing. That is a known cause,
+      // so the reason names the merge state alone.
+      replies: {
+        viewRepository: REPOSITORY,
+        requiredReviews: ONE_APPROVAL,
+        requiredContexts: NO_CONTEXT,
+      },
       sequences: {
         viewPullRequest: [depPr(1), depPr(1, { merge: 'BLOCKED' }), depPr(1, { merge: 'BLOCKED' })],
       },
@@ -140,6 +146,7 @@ it('names a BLOCKED merge state with no cause that shepherd can read', async () 
   // threads resolved. GitHub still blocks on the code owner review.
   const result = await settleBlocked(ownerBlocked(), {
     requiredReviews: OWNER_RULE,
+    requiredContexts: NO_CONTEXT,
     viewPullRequestDetail: threadsOf(0),
   })
 
@@ -153,6 +160,7 @@ it('names a BLOCKED merge state with no cause that shepherd can read', async () 
 it('keeps the BLOCKED reason when an unresolved thread is a known cause', async () => {
   const result = await settleBlocked(ownerBlocked(), {
     requiredReviews: OWNER_RULE,
+    requiredContexts: NO_CONTEXT,
     viewPullRequestDetail: threadsOf(1),
   })
 
@@ -160,8 +168,71 @@ it('keeps the BLOCKED reason when an unresolved thread is a known cause', async 
   expect(result.document.reason).toBe('auto-merge cannot fire: mergeStateStatus is BLOCKED')
 })
 
+for (const [what, checks] of [
+  ['checks passed', 'passed'],
+  ['no checks', 'none'],
+] as const) {
+  it(`names a BLOCKED merge state as unreadable on a base that requires nothing, with ${what}`, async () => {
+    // #583: what the rules do not ask for is not a cause.
+    const result = await settleBlocked(depPr(1, { merge: 'BLOCKED', checks }), {
+      requiredReviews: NO_RULE,
+      requiredContexts: NO_CONTEXT,
+    })
+
+    expect(result.document.result).toBe('blocked')
+    expect(result.document.reason).toBe(
+      'blocked by a ruleset requirement shepherd cannot read: mergeStateStatus is BLOCKED ' +
+        'with approval not_required and threads not_required',
+    )
+  })
+}
+
+/** `gh`, for a BLOCKED pull request whose base is `release`. Only the rules
+ *  of `release` ask for `contexts`. Any other branch throws. */
+const releaseBlocked = (contexts: GhResults['requiredContexts']): GhClient => ({
+  ...createGhServer({
+    prs: [{ ...depPr(1, { merge: 'BLOCKED' }), baseRefName: 'release' }],
+    replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
+  }),
+  requiredContexts: async ({ branch }) => {
+    if (branch !== 'release') throw new Error(`no rules asked of ${branch}`)
+    return contexts
+  },
+})
+
+it('names each required check of the base that has not reported, and no check that has', async () => {
+  const row = depPr(1).statusCheckRollup as readonly { name: string }[]
+  const reported = String(row[0]?.name)
+  const result = await drive((sandbox, repo) => ({
+    argv: [repo, '1', 'settle'],
+    env: settleEnv(sandbox, '8'),
+    gh: releaseBlocked({ contexts: [reported, 'deploy', 'e2e'], unavailable: null }),
+  }))
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe(
+    'auto-merge cannot fire: mergeStateStatus is BLOCKED and required check deploy has not ' +
+      'reported and required check e2e has not reported',
+  )
+})
+
+it('keeps the BLOCKED reason when the required checks could not be read', async () => {
+  // Every verdict is satisfied. But a check that shepherd did not read can
+  // be the cause, so the block is not named unreadable.
+  const result = await drive((sandbox, repo) => ({
+    argv: [repo, '1', 'settle'],
+    env: settleEnv(sandbox, '8'),
+    gh: releaseBlocked({ contexts: [], unavailable: 'gh: HTTP 502' }),
+  }))
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe('auto-merge cannot fire: mergeStateStatus is BLOCKED')
+  expect(result.stderr).toContain('the required checks of release are unavailable: gh: HTTP 502')
+})
+
 it('keeps the BLOCKED reason when the review rules could not be read', async () => {
   // A failed read proves no approval, so the block is not named unreadable.
+  // No `requiredContexts` reply: a read of the checks would throw here.
   const result = await settleBlocked(ownerBlocked(), {
     requiredReviews: { reviews: null, unavailable: 'HTTP 403' },
   })
@@ -319,7 +390,11 @@ it('corroborates a BLOCKED read across a failed re-read that followed it', async
     argv: [repo, '1', 'settle'],
     env: settleEnv(sandbox, '8'),
     gh: createGhServer({
-      replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
+      replies: {
+        viewRepository: REPOSITORY,
+        requiredReviews: NO_RULE,
+        requiredContexts: NO_CONTEXT,
+      },
       sequences: {
         viewPullRequest: [
           depPr(1, { merge: 'BLOCKED' }),
