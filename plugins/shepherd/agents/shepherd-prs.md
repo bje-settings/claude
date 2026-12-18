@@ -137,9 +137,10 @@ order given. A stack target goes to "A stack target". For each pull request numb
      - `merged` → record the merge commit and continue.
      - `blocked` → record it as skipped. Copy `mergeStateStatus`, `reviewDecision`, `autoMerge`,
        `waited`, and the script's `reason` verbatim. The reason already names the field that
-       proved it. Do not add a cause of your own. A reason "blocked by a ruleset requirement
-       shepherd cannot read" means no field shows the cause. Keep an earlier `rebase` error of
-       this pull request as detail, not as the cause.
+       proved it. It also names each required check that "has not reported". Do not add a cause of
+       your own. A reason "blocked by a ruleset requirement shepherd cannot read" means no field
+       shows the cause. Keep an earlier `rebase` error of this pull request as detail, not as the
+       cause.
      - `changed` → the base moved while `settle` ran. Re-read `state`, then go back to step 2.
        `settle` does not report `pr.behind`. This is not a skip.
      - `closed` → record it under `closed` with the detail and continue.
@@ -226,7 +227,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/shepherd.ts" shepherd-stack <path> <s> state
 1. Call `state`. If `ready` is false, record the stack as skipped. Copy each `failing` layer
    and its `reasons`. `--all` does not change this: GitHub refuses the merge of a stack with
    a layer that "needs an approval" or "has unresolved review threads", so `state` keeps those
-   reasons. It also keeps "has a pending team review request": GitHub can wait for that team.
+   reasons. It also keeps "has a pending team review request". `state` gives it when the rules
+   ask for a code owner review, or could not be read. GitHub can wait for that team.
    `ok:false` is a read that failed: call `state` again. A second `ok:false` is skipped, with
    the detail.
 2. Call `update`. It merges the base into each layer that is behind, bottom up. On `updated`,

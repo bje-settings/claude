@@ -4,7 +4,7 @@ description: How `shepherd.ts shepherd-status` reads one repository's open, auto
 stale_after: 2027-03-25
 generated:
   by: claude-opus
-  at: 2026-12-15
+  at: 2026-12-18
 ---
 
 # shepherd-status flow
@@ -47,15 +47,15 @@ flowchart TD
     CR -->|Read| Q[Read the review rules of each base once;<br/>the threads of each PR whose base asks]
     CR -->|Read fails| CF[stderr names the PR; not_ready, reason<br/>"could not be read", with or without --all]
     CF --> S1
-    Q -->|A read fails| QF[stderr names the branch or the PR;<br/>the verdict rests on reviewDecision]
+    Q -->|A read fails| QF[stderr names the branch or the PR;<br/>with no rules, the approval rests on reviewDecision]
     QF --> R
-    Q -->|Read| R{Without --all: needs an approval,<br/>has unresolved review threads,<br/>or has a pending team review request?}
+    Q -->|Read| R{Without --all: needs an approval,<br/>has unresolved review threads,<br/>or has a pending team review request and the rules<br/>ask for a code owner, or could not be read?}
     R -->|Yes| NR[not_ready, with its reasons]
     R -->|No, or --all| N[targets: merge-risk low, then no label,<br/>then medium, then high, then a band<br/>it does not know; oldest first in a band]
     N --> S1[Read the open stacks, each open layer in full; with a label,<br/>only a stack with an open layer that carries it]
     NR --> S1
     S1 -->|A stack or a layer cannot be read| S2[stderr names it; that stack is left out,<br/>never not ready]
-    S1 -->|Read| S3{An open layer is a draft, or a closed entry,<br/>or a required check of the stack base failed,<br/>or without --all a layer needs an approval,<br/>has unresolved threads by the rules of the stack base,<br/>or has a pending team review request?}
+    S1 -->|Read| S3{An open layer is a draft, or a closed entry,<br/>or a required check of the stack base failed,<br/>or without --all a layer needs an approval,<br/>has unresolved threads by the rules of the stack base,<br/>or has a pending team review request and those rules<br/>ask for a code owner, or could not be read?}
     S3 -->|Yes| S4[not_ready: the stack, each layer, each reason]
     S3 -->|No| S5[targets: the stack, after the pull requests]
     S2 --> Q1

@@ -4,7 +4,7 @@ description: What the /shepherd:merge skill does for auto-merge pull requests an
 stale_after: 2027-03-25
 generated:
   by: claude-opus
-  at: 2026-12-15
+  at: 2026-12-18
 ---
 
 # /shepherd:merge skill flow
@@ -25,7 +25,7 @@ flowchart TD
     A4 -->|Yes| B
     B --> RR{Without --all: do the review rules of its base<br/>leave the PR out?}
     B -->|gh could not read the PR in full| NR
-    RR -->|Needs an approval, has unresolved review threads,<br/>or has a pending team review request| NR([Not ready: named in the report with its reasons]):::stop
+    RR -->|Needs an approval, has unresolved review threads,<br/>or has a pending team review request and the rules<br/>ask for a code owner, or could not be read| NR([Not ready: named in the report with its reasons]):::stop
     RR -->|Ready, or --all, or the rules could not be read<br/>and no team review is requested| B2[Targets]
     B --> SR{Each stack: a draft or closed layer, a failed required check,<br/>or without --all a missing approval, unresolved threads<br/>or a pending team review request, by the rules of the stack base?}
     SR -->|Yes| NR

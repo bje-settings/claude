@@ -603,7 +603,8 @@ export const readReviewRules = async (
 /**
  * The status-check contexts that the rules of `base` require, or `null`
  * when they could not be read. stderr then says why. A stack is then judged
- * by its rollup alone (#469). `requiredContexts` reads the rules that
+ * by its rollup alone (#469), and the `blocked` reason of `settle` names
+ * the merge state alone (#583). `requiredContexts` reads the rules that
  * `readReviewRules` reads, so this is no new kind of read.
  */
 export const readRequiredContexts = async (
@@ -881,10 +882,9 @@ export const unreportedRequired = (pull: unknown, contexts: readonly string[] | 
  * Why one open layer of a stack is not ready, from its approval and threads
  * by the rules of the stack base (ruling 4 on #469). `rules` are those
  * rules, and {@link needsTeamReview} reads them for a team review request
- * (#583). `--all` drops the review, thread and team
- * reasons, as it does for a pull request. A draft and a
- * failed required check still count. A null verdict, from a read that
- * failed, proves nothing missing.
+ * (#583). `--all` drops the review, thread and team reasons, as it does for
+ * a pull request. A draft and a failed required check still count. A null
+ * verdict, from a read that failed, proves nothing missing.
  */
 export const layerReasons = (
   pull: unknown,

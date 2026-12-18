@@ -4,7 +4,7 @@ description: How `shepherd.ts shepherd-stack` checks its arguments, then runs on
 stale_after: 2027-04-20
 generated:
   by: claude-opus
-  at: 2026-10-21
+  at: 2026-12-18
 ---
 
 # shepherd-stack flow
@@ -82,6 +82,9 @@ such a stack (the probe of ruling 3 on #469). `gh stack merge` is all or nothing
 applies the rules of the base to it. A read that failed never decides a verdict: it gives
 `ok:false` or `unread`, and the agent reads again. Required checks that could not be read are the
 one exception: the rollup alone decides, and GitHub still applies the rules.
+
+A pending team review request is not always a reason (#583). It is one when the rules of the stack
+base ask for a code owner review, or could not be read.
 
 On a base with a merge queue, `merge` gives `accepted` while the layers wait in the queue. `queue`
 and `queue-wait` then follow every layer (#503). They never remove a layer from the queue. A

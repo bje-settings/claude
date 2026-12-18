@@ -422,11 +422,16 @@ cannot make it act on the wrong pull request.
             \`merged\`; \`closed\` when it was closed while settling; \`blocked\`
             when a read proves auto-merge cannot fire (a BLOCKED merge state
             seen on two reads, or a reviewDecision of REVIEW_REQUIRED or
-            CHANGES_REQUESTED on one), naming the fields it read. A BLOCKED
-            merge state with checks passed, approval met and threads
-            resolved says "blocked by a ruleset requirement shepherd cannot
-            read". Only a BLOCKED merge state with no blocking
-            reviewDecision reads the rules and threads. It gives \`changed\`
+            CHANGES_REQUESTED on one), naming the fields it read. Only a
+            BLOCKED merge state with no blocking reviewDecision reads the
+            rules, the threads and the required checks. Its reason also
+            names each "required check <name> has not reported". With none,
+            the reason can be "blocked by a ruleset requirement shepherd
+            cannot read". That needs checks passed or none, approval met or
+            not_required, and threads resolved or not_required. It names the
+            approval and threads it read. When the rules or the required
+            checks could not be read, the reason stays the merge state
+            alone. It gives \`changed\`
             when the merge state moved to BEHIND or DIRTY, so the caller
             decides again; \`open\` when the bound passed with GitHub saying
             nothing either way. \`waited\` is measured, and \`reads_ok\`,

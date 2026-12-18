@@ -40,16 +40,21 @@ The review rules of the base can leave a pull request out too (#465). `shepherd-
 `pull_request` rules of each base once. A pull request is not ready when its base requires an
 approval that it does not have. It is also not ready when its base requires resolved review
 threads and a thread is open. A rule requires an approval by a count above 0, a code owner
-review, or the last push. A `reviewDecision` can require one too. Such a pull request goes to
-`not_ready`, with its reasons: "needs an approval", "has unresolved review threads". A team in
-`reviewRequests` is a reason too, "has a pending team review request" (#567). An approval from
-outside a code owner team meets the count, but GitHub still waits for the team. shepherd reads
-no CODEOWNERS file and no team membership. The report names it, so the person knows it needs a
-review. A pull request that gh could not read in full goes to `not_ready` too, with the reason
-"could not be read", and `--all` keeps it there. A repository whose rules require no review, and
-whose pull requests request no team, is shepherded as before. A read of the rules or the
-threads that fails leaves nothing out, and stderr says why. When the rules fail, the approval
-rests on `reviewDecision`. `--all` makes every other auto-merge pull request a target again.
+review, or the last push. A `reviewDecision` can require one too: it is GitHub's own verdict, and
+it also shows classic branch protection. Such a pull request goes to `not_ready`, with its
+reasons: "needs an approval", "has unresolved review threads".
+
+A team in `reviewRequests` is a reason when the rules ask for a code owner review (#583). The
+reason is "has a pending team review request". An approval from outside a code owner team meets the
+count, but GitHub still waits for the team. shepherd reads no CODEOWNERS file and no team
+membership. So it cannot tell if the pull request changes a file that has a code owner. When the
+rules ask for no code owner review, a team request is no reason.
+
+A pull request that gh could not read in full goes to `not_ready` too. The reason is "could not be
+read", and `--all` keeps it there. A pull request whose base requires no review is shepherded as
+before. When a read of the rules or the threads fails, stderr says why. When the rules fail, the
+approval rests on `reviewDecision`, and a team request is still a reason. When the threads fail,
+they leave nothing out. `--all` makes every other auto-merge pull request a target again.
 
 Order is gh-security's `merge-risk:<band>` label first (low, then unlabelled, then medium, then
 high), oldest first within a band.
@@ -61,17 +66,20 @@ base. A stack is not ready, and goes to `not_ready` with each layer and reason, 
 a draft", an entry "is closed", a required check of the stack base failed, or a layer "needs an
 approval", "has unresolved review threads" or "has a pending team review request". `--all` drops
 the last three from the targets, but `shepherd-stack state` and `merge` keep them. GitHub refuses
-a merge that lacks an approval or has an open thread. A team request can be a code owner review
-that GitHub waits for, so `state` and `merge` keep that reason too. A required check that is
-still pending, or has not reported, is no reason: `shepherd-stack wait` waits for it. With a
-label, a stack is a target when one of its open layers carries it.
+a merge that lacks an approval or has an open thread. The rules of the stack base decide if a team
+request is a reason. GitHub can wait for that team, so `state` and `merge` keep that reason too. A
+required check that is still pending, or has not reported, is no reason: `shepherd-stack wait`
+waits for it. With a label, a stack is a target when one of its open layers carries it.
+
+`shepherd-stack merge` also refuses a layer that is behind its base, or that has a check that is not
+green. These two are shepherd's own rules for a safe merge, not requirements of the rulesets.
 
 ### Flags
 
 | Flag | Effect |
 | --- | --- |
 | `<label>` | Shepherd only pull requests that carry this one label. |
-| `--all` | Shepherd every auto-merge pull request, also one that the review rules of its base, or a team review request, leave out. |
+| `--all` | Shepherd every auto-merge pull request, also one left out for an approval, an unresolved thread or a team review request. |
 | `--dry-run` | Print each repository's target list, in order, stacks included, then its `not_ready` list, and stop. Nothing is rebased or waited for. |
 
 ### The loop, per pull request
@@ -85,7 +93,7 @@ label, a stack is a target when one of its open layers carries it.
 | Checks in progress | Wait one CI cycle: read the pull request and the compare every 30 seconds. The bound is twice the repo's median run time, at most nine minutes per call. A base that moves during the wait ends it at the next poll, and the head is rebased. While a check starts or finishes, the agent calls `wait` again, however many calls that takes. |
 | Checks stalled | `wait` returns `stalled` when no check, job or step started or finished for the stall bound: the largest of 27 minutes, twice the repo's median run time, and the run's own time from its first check stamp to its newest. A poll whose jobs read missed steps gets twice that bound. Skipped ("checks made no progress"), with the progress `wait` read. |
 | Checks green, auto-merge fired | Record it with the merge commit. Continue. |
-| Checks green, still open | `settle`: read the pull request until GitHub decides. Record `merged` as merged, and `closed` as closed. A `BLOCKED` merge state seen twice, or a `REVIEW_REQUIRED`/`CHANGES_REQUESTED` review decision seen once, is skipped. The reason names that field. A `BLOCKED` merge state with checks `passed`, approval `met` and threads `resolved` says "blocked by a ruleset requirement shepherd cannot read". `BEHIND` or `DIRTY` sends the loop back to decide again. If the bound passes with nothing reported, that itself is the reason. Never merge it by hand. |
+| Checks green, still open | `settle`: read the pull request until GitHub decides. Record `merged` as merged, and `closed` as closed. A `BLOCKED` merge state seen twice, or a `REVIEW_REQUIRED`/`CHANGES_REQUESTED` review decision seen once, is skipped. The reason names that field. On `BLOCKED`, the reason also names each required check that has not reported. With no such check, and no other cause in the checks, the approval or the threads, it changes. It then says "blocked by a ruleset requirement shepherd cannot read". When the rules or the required checks cannot be read, it names the field alone. `BEHIND` or `DIRTY` sends the loop back to decide again. If the bound passes with nothing reported, that itself is the reason. Never merge it by hand. |
 | Checks failed, mechanical or caused by the base | Fix it once, in a throwaway worktree, and push. Examples: a lockfile to regenerate, a formatter, a pin that must move in step, a snapshot refresh, or a configuration move that the new base requires (an override from `package.json` to `pnpm-workspace.yaml` for pnpm 12). A pull request that had conflicts gets one merge push and one fix. A second failure is a skip that names both attempts and the conflicted files. |
 | Checks failed, already failing | Skipped: the check failed on the pull request's own head before the skill touched it. The reason names the check, the files, and why. |
 | Checks failed, unexplained or unverifiable locally | For example, a failure that reproduces only with CI-only secrets. Skipped, with a `hypothesis` when the worker has one. Never push on a guess: the one-fix cap would turn a wrong guess into a skip. |
@@ -222,10 +230,9 @@ A base in `serial` mode, or a queue report that could not be read, takes the loo
 is. When a base has a queue and stays serial, the report names each blocking check and its
 workflow. The person adds the `merge_group` trigger.
 
-Two limits are known. A required workflow of a ruleset is not part of the queue check (#514).
+One limit is known. A required workflow of a ruleset is not part of the queue check (#514).
 Only required status checks are read. So a base whose required workflow has no `merge_group`
-trigger can read as queue mode, and its entries then time out. The rules of a branch are read as
-one page of 30 (#513). So a branch with more rules can hide a `merge_queue` rule.
+trigger can read as queue mode, and its entries then time out.
 
 ### What it never does
 
@@ -272,7 +279,8 @@ the ref's commit as `branchRefOid`, and `inSync`: false when that commit is not 
 Both are `null` for a fork, and for a ref it could not read (stderr says why).
 The other actions do not read the rules: their `approval` rests on `reviewDecision`, and their
 `threads` is `null`. One exception: a `settle` that reads `BLOCKED`, with no blocking
-`reviewDecision`, reads the rules and threads to word its `reason`. Its `pr` does not change.
+`reviewDecision`, reads the rules, the threads and the required checks to word its `reason`. Its
+`pr` does not change.
 
 Every action prints one JSON object, with `ok` and `detail`, and exits 0 whether or not it acted.
 So a refusal is data for the agent, not a crash.
