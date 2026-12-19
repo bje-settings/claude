@@ -72,6 +72,17 @@
       "now": "ci_seconds is the median over head SHAs of the longest run of each SHA, over the 100 newest; a row with no headSha is dropped",
       "why": "#463: one push starts several workflows, so a 1 second workflow beside a 20 minute CI pulled the median down to seconds. The Python read no headSha, so the replay gives each captured run its own head. One run per head makes the median over heads the captured median, and the capture's stdout stays byte for byte. The cases are the_median_of_recent_run_durations, only_completed_runs_on_the_default_branch and a_non_positive_duration_falls_back. They are named here, not in `cases`, for skippedNoAutomerge's reason: they live only in shepherd-status-output.json, and this array is shared with shepherd-pr's parity test.",
       "cases": []
+    },
+    {
+      "id": "settleBlockedReason",
+      "was": "auto-merge cannot fire: mergeStateStatus is BLOCKED",
+      "now": "blocked by a ruleset requirement shepherd cannot read: mergeStateStatus is BLOCKED with approval not_required and threads not_required",
+      "why": "#583: on a base that requires nothing, no field that shepherd reads shows the cause of the block, so the reason says that. The Python read no rule, and no capture recorded one. So the replay gives each case a base that requires an approval. The missing approval is a known cause, so the reason stays the text of the Python, and the capture's stdout stays byte for byte.",
+      "cases": [
+        "settle_reports_blocked_naming_the_merge_state",
+        "settle_says_a_bound_override_was_ignored",
+        "settle_says_a_poll_override_was_ignored"
+      ]
     }
   ],
   "unchanged": {
