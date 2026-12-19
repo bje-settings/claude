@@ -615,7 +615,7 @@ export const readRequiredContexts = async (
   const answer = await gh.requiredContexts({ branch: base })
   if (answer.unavailable === null) return answer.contexts
   err.write(
-    `the required checks of ${base} are unavailable: ${answer.unavailable}; the rollup alone decides\n`,
+    `the required checks of ${base} are unavailable: ${answer.unavailable}; no required check is judged\n`,
   )
   return null
 }

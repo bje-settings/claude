@@ -189,10 +189,13 @@ for (const [what, checks] of [
 
 /** `gh`, for a BLOCKED pull request whose base is `release`. Only the rules
  *  of `release` ask for `contexts`. Any other branch throws. */
-const releaseBlocked = (contexts: GhResults['requiredContexts']): GhClient => ({
+const releaseBlocked = (
+  contexts: GhResults['requiredContexts'],
+  requiredReviews: GhResults['requiredReviews'] = NO_RULE,
+): GhClient => ({
   ...createGhServer({
     prs: [{ ...depPr(1, { merge: 'BLOCKED' }), baseRefName: 'release' }],
-    replies: { viewRepository: REPOSITORY, requiredReviews: NO_RULE },
+    replies: { viewRepository: REPOSITORY, requiredReviews },
   }),
   requiredContexts: async ({ branch }) => {
     if (branch !== 'release') throw new Error(`no rules asked of ${branch}`)
@@ -216,6 +219,19 @@ it('names each required check of the base that has not reported, and no check th
   )
 })
 
+it('names a required check that has not reported when the approval is missing too', async () => {
+  const result = await drive((sandbox, repo) => ({
+    argv: [repo, '1', 'settle'],
+    env: settleEnv(sandbox, '8'),
+    gh: releaseBlocked({ contexts: ['deploy'], unavailable: null }, ONE_APPROVAL),
+  }))
+
+  expect(result.document.result).toBe('blocked')
+  expect(result.document.reason).toBe(
+    'auto-merge cannot fire: mergeStateStatus is BLOCKED and required check deploy has not reported',
+  )
+})
+
 it('keeps the BLOCKED reason when the required checks could not be read', async () => {
   // Every verdict is satisfied. But a check that shepherd did not read can
   // be the cause, so the block is not named unreadable.
@@ -227,7 +243,9 @@ it('keeps the BLOCKED reason when the required checks could not be read', async 
 
   expect(result.document.result).toBe('blocked')
   expect(result.document.reason).toBe('auto-merge cannot fire: mergeStateStatus is BLOCKED')
-  expect(result.stderr).toContain('the required checks of release are unavailable: gh: HTTP 502')
+  expect(result.stderr).toBe(
+    'the required checks of release are unavailable: gh: HTTP 502; no required check is judged\n',
+  )
 })
 
 it('keeps the BLOCKED reason when the review rules could not be read', async () => {
