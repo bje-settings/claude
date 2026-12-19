@@ -41,9 +41,10 @@ The review rules of the base can leave a pull request out too (#465). `shepherd-
 approval that it does not have. It is also not ready when its base requires resolved review
 threads and a thread is open.
 
-A rule requires an approval by a count above 0, a code owner review, or the last push. A `reviewDecision` can require one too: it is GitHub's own verdict, and
-it also shows classic branch protection. Such a pull request goes to `not_ready`, with its
-reasons: "needs an approval", "has unresolved review threads".
+A rule requires an approval by a count above 0, a code owner review, or the last push. A
+`reviewDecision` can require one too: it is GitHub's own verdict, and it also shows classic branch
+protection. Such a pull request goes to `not_ready`, with its reasons: "needs an approval", "has
+unresolved review threads".
 
 A team in `reviewRequests` is a reason when the rules ask for a code owner review (#583). The
 reason is "has a pending team review request". An approval from outside a code owner team meets the
