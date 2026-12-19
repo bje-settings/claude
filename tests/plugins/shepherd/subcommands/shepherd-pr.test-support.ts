@@ -490,7 +490,8 @@ export const replay = async (name: string): Promise<void> => {
       // must not unregister the one every case needs.
       // The compare is #460's, so no capture registers it. Every captured
       // head holds the tip of its base. The review rules are #465's: no
-      // capture recorded a rule, so each base has none.
+      // capture recorded a rule. So each base has none, unless an arrangement
+      // gives it one (`BLOCKED_ON_APPROVAL`).
       replies: {
         viewRepository: REPOSITORY,
         compareCommits: AHEAD,

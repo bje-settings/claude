@@ -83,8 +83,8 @@ applies the rules of the base to it. A read that failed never decides a verdict:
 `ok:false` or `unread`, and the agent reads again. Required checks that could not be read are the
 one exception: the rollup alone decides, and GitHub still applies the rules.
 
-A pending team review request is not always a reason (#583). It is one when the rules of the stack
-base ask for a code owner review, or could not be read.
+A pending team review request is not always a reason (#583). The rules of the stack base must ask
+for a code owner review, or be rules that could not be read.
 
 On a base with a merge queue, `merge` gives `accepted` while the layers wait in the queue. `queue`
 and `queue-wait` then follow every layer (#503). They never remove a layer from the queue. A

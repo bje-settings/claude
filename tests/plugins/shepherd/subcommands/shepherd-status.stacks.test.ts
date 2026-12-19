@@ -238,7 +238,7 @@ it('leaves out a stack with a missing approval or an unresolved thread, but not 
 it('leaves out a stack whose layer has a pending team review request, but not with --all', async () => {
   // Ruling 2 on #567: a layer gets the reason as a pull request does. A user
   // request on the other layer gives no reason. The own base of #471 asks
-  // for no code owner, so only the rules of the stack base give the reason.
+  // for no code owner. So the reason comes from the rules of the stack base.
   const prs = [
     layer(470, {
       reviews: APPROVED,
