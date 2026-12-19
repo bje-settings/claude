@@ -424,18 +424,20 @@ cannot make it act on the wrong pull request.
             seen on two reads, or a reviewDecision of REVIEW_REQUIRED or
             CHANGES_REQUESTED on one), naming the fields it read. Only a
             BLOCKED merge state with no blocking reviewDecision reads the
-            rules, the threads and the required checks. Its reason also
-            names each "required check <name> has not reported". With none,
-            the reason can be "blocked by a ruleset requirement shepherd
-            cannot read". That needs checks passed or none, approval met or
-            not_required, and threads resolved or not_required. It names the
-            approval and threads it read. When the rules or the required
-            checks could not be read, the reason stays the merge state
-            alone. It gives \`changed\`
-            when the merge state moved to BEHIND or DIRTY, so the caller
-            decides again; \`open\` when the bound passed with GitHub saying
-            nothing either way. \`waited\` is measured, and \`reads_ok\`,
-            \`read_failures\` and \`read_error\` say how the reading itself went.
+            review rules, the threads when the rules ask for them, and then
+            the required checks. When the rules cannot be read, settle does
+            not read the required checks. When either cannot be read, the
+            reason names the merge state alone. Else the reason also names
+            each "required check <name> has not reported". When every
+            required check has reported, the reason can be "blocked by a
+            ruleset requirement shepherd cannot read". This reason needs
+            checks passed or none, approval met or not_required, and threads
+            resolved or not_required. It names that approval and those
+            threads. The result is \`changed\` when the merge state moved to
+            BEHIND or DIRTY, so the caller decides again; \`open\` when the
+            bound passed with GitHub saying nothing either way. \`waited\` is
+            measured, and \`reads_ok\`, \`read_failures\` and \`read_error\` say
+            how the reading itself went.
             The LAST read decides: a bound that arrives on a read that failed
             is \`ok: false\` rather than \`open\`, while a failure that a later
             successful read followed is counted and nothing more.
@@ -859,8 +861,8 @@ export class Shepherd {
   /**
    * What `state` reports, with the pull request as gh answered it, or
    * `null` with {@link readErr} set. `shepherd-stack` reads the draft
-   * flag and the rollup of each layer from `raw`. It reads the team reason
-   * from `rules` (#583), which no command prints.
+   * flag and the rollup of each layer from `raw`, and judges a team request
+   * by `rules` (#583). No command prints `rules`.
    */
   async stateOf(): Promise<{
     readonly raw: Record<string, unknown>
@@ -1264,12 +1266,15 @@ export class Shepherd {
 
   /**
    * The reason for a `blocked` verdict. A blocking `reviewDecision` is a
-   * known cause, so its reason stays. A BLOCKED merge state alone gets the
-   * review rules and the threads, through {@link reviewed}, and then the
-   * required checks (#583). Rules or checks that could not be read prove
-   * nothing, so the reason stays too. A required check that has not reported
-   * is a cause, so the reason names it. Then {@link unreadableBlock} decides
-   * if no cause is left (#567). Only a `blocked` verdict makes these reads.
+   * known cause, so its reason stays. Only another `blocked` verdict makes
+   * the reads below.
+   *
+   * {@link reviewed} reads the review rules, and the threads when the rules
+   * ask for them. Rules that could not be read end the reads, and `detail`
+   * stays the reason. Then this reads the required checks (#583). `detail`
+   * also stays when they could not be read. A required check that has not
+   * reported is a cause, so the reason names it, whatever the verdicts say.
+   * With none, {@link unreadableBlock} decides if no cause is left (#567).
    */
   async blockedReason(raw: Record<string, unknown>, detail: string): Promise<string> {
     // `summary` folds a falsy `reviewDecision` to `""`, so `String` is safe.

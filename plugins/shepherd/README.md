@@ -39,8 +39,9 @@ same run is refused.
 The review rules of the base can leave a pull request out too (#465). `shepherd-status` reads the
 `pull_request` rules of each base once. A pull request is not ready when its base requires an
 approval that it does not have. It is also not ready when its base requires resolved review
-threads and a thread is open. A rule requires an approval by a count above 0, a code owner
-review, or the last push. A `reviewDecision` can require one too: it is GitHub's own verdict, and
+threads and a thread is open.
+
+A rule requires an approval by a count above 0, a code owner review, or the last push. A `reviewDecision` can require one too: it is GitHub's own verdict, and
 it also shows classic branch protection. Such a pull request goes to `not_ready`, with its
 reasons: "needs an approval", "has unresolved review threads".
 
@@ -52,9 +53,11 @@ rules ask for no code owner review, a team request is no reason.
 
 A pull request that gh could not read in full goes to `not_ready` too. The reason is "could not be
 read", and `--all` keeps it there. A pull request whose base requires no review is shepherded as
-before. When a read of the rules or the threads fails, stderr says why. When the rules fail, the
-approval rests on `reviewDecision`, and a team request is still a reason. When the threads fail,
-they leave nothing out. `--all` makes every other auto-merge pull request a target again.
+before.
+
+When a read of the rules or the threads fails, stderr says why. When the rules fail, the approval
+rests on `reviewDecision`, and a team request is still a reason. A failed read of the threads
+leaves nothing out. `--all` makes every other auto-merge pull request a target again.
 
 Order is gh-security's `merge-risk:<band>` label first (low, then unlabelled, then medium, then
 high), oldest first within a band.
@@ -62,14 +65,15 @@ high), oldest first within a band.
 A stack is one target, after the pull requests. Its layers are its open pull requests, bottom
 first. A merged entry is no layer. A layer of a stack is never a pull request target too. Every
 layer is judged by the rules of the stack base, as GitHub merges it, not by the rules of its own
-base. A stack is not ready, and goes to `not_ready` with each layer and reason, when a layer "is
-a draft", an entry "is closed", a required check of the stack base failed, or a layer "needs an
+base. With a label, a stack is a target when one of its open layers carries it.
+
+A stack is not ready, and goes to `not_ready` with each layer and reason, when a layer "is a
+draft", an entry "is closed", a required check of the stack base failed, or a layer "needs an
 approval", "has unresolved review threads" or "has a pending team review request". `--all` drops
 the last three from the targets, but `shepherd-stack state` and `merge` keep them. GitHub refuses
 a merge that lacks an approval or has an open thread. The rules of the stack base decide if a team
-request is a reason. GitHub can wait for that team, so `state` and `merge` keep that reason too. A
-required check that is still pending, or has not reported, is no reason: `shepherd-stack wait`
-waits for it. With a label, a stack is a target when one of its open layers carries it.
+request is a reason. When it is one, GitHub can wait for that team. A required check that is still
+pending, or has not reported, is no reason: `shepherd-stack wait` waits for it.
 
 `shepherd-stack merge` also refuses a layer that is behind its base, or that has a check that is not
 green. These two are shepherd's own rules for a safe merge, not requirements of the rulesets.
@@ -93,7 +97,7 @@ green. These two are shepherd's own rules for a safe merge, not requirements of 
 | Checks in progress | Wait one CI cycle: read the pull request and the compare every 30 seconds. The bound is twice the repo's median run time, at most nine minutes per call. A base that moves during the wait ends it at the next poll, and the head is rebased. While a check starts or finishes, the agent calls `wait` again, however many calls that takes. |
 | Checks stalled | `wait` returns `stalled` when no check, job or step started or finished for the stall bound: the largest of 27 minutes, twice the repo's median run time, and the run's own time from its first check stamp to its newest. A poll whose jobs read missed steps gets twice that bound. Skipped ("checks made no progress"), with the progress `wait` read. |
 | Checks green, auto-merge fired | Record it with the merge commit. Continue. |
-| Checks green, still open | `settle`: read the pull request until GitHub decides. Record `merged` as merged, and `closed` as closed. A `BLOCKED` merge state seen twice, or a `REVIEW_REQUIRED`/`CHANGES_REQUESTED` review decision seen once, is skipped. The reason names that field. On `BLOCKED`, the reason also names each required check that has not reported. With no such check, and no other cause in the checks, the approval or the threads, it changes. It then says "blocked by a ruleset requirement shepherd cannot read". When the rules or the required checks cannot be read, it names the field alone. `BEHIND` or `DIRTY` sends the loop back to decide again. If the bound passes with nothing reported, that itself is the reason. Never merge it by hand. |
+| Checks green, still open | `settle`: read the pull request until GitHub decides. Record `merged` as merged, and `closed` as closed. A `BLOCKED` merge state seen twice, or a `REVIEW_REQUIRED`/`CHANGES_REQUESTED` review decision seen once, is skipped. The reason names that field. On `BLOCKED`, the reason also names each required check that has not reported. Without such a check, and with no cause in the checks, the approval or the threads, the reason is different. It is "blocked by a ruleset requirement shepherd cannot read". When shepherd cannot read the rules, or then the required checks, the reason names the merge state alone. `BEHIND` or `DIRTY` sends the loop back to decide again. If the bound passes with nothing reported, that itself is the reason. Never merge it by hand. |
 | Checks failed, mechanical or caused by the base | Fix it once, in a throwaway worktree, and push. Examples: a lockfile to regenerate, a formatter, a pin that must move in step, a snapshot refresh, or a configuration move that the new base requires (an override from `package.json` to `pnpm-workspace.yaml` for pnpm 12). A pull request that had conflicts gets one merge push and one fix. A second failure is a skip that names both attempts and the conflicted files. |
 | Checks failed, already failing | Skipped: the check failed on the pull request's own head before the skill touched it. The reason names the check, the files, and why. |
 | Checks failed, unexplained or unverifiable locally | For example, a failure that reproduces only with CI-only secrets. Skipped, with a `hypothesis` when the worker has one. Never push on a guess: the one-fix cap would turn a wrong guess into a skip. |

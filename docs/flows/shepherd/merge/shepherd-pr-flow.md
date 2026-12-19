@@ -138,7 +138,7 @@ flowchart TD
         ST3 -->|Merged| MG
         ST3 -->|Closed| ST4([ok true: result closed, exit 0])
         ST3 -->|A review decision blocks| ST5([ok true: result blocked,<br/>reason names the fields, exit 0])
-        ST3 -->|BLOCKED, and the read before it<br/>was ALSO BLOCKED| STC{Read the review rules, the threads and<br/>the required checks: what do they show?}
+        ST3 -->|BLOCKED, and the read before it<br/>was ALSO BLOCKED| STC{Read the review rules, and the threads when they ask.<br/>When the rules were read, read the required checks.<br/>What do they show?}
         STC -->|The rules or the required<br/>checks could not be read| ST5
         STC -->|A required check with no row| STR2([ok true: result blocked, reason names<br/>the merge state and each required check<br/>that has not reported, exit 0])
         STC -->|Each required check has a row| STB{Checks passed or none, approval met or<br/>not required, threads resolved or not required?}
