@@ -29,6 +29,7 @@ import {
   readRequiredContexts,
   type ShepherdContext,
   type ShepherdExit,
+  unreportedCheck,
   unreportedRequired,
 } from '../shepherd.ts'
 import {
@@ -76,8 +77,9 @@ stack \`base\`, not of its own base.
             lists each layer whose \`reasons\` is not empty, and each closed
             entry ("is closed"). A reason is "is a draft", "needs an
             approval", "has unresolved review threads", "has a pending team
-            review request", or "required check <name> failed". \`ready\`
-            is true when \`failing\` is empty.
+            review request", or "required check <name> failed". The team
+            reason needs rules that ask for a code owner review, or rules
+            that could not be read. \`ready\` is true when \`failing\` is empty.
   update    from the bottom up, for each layer whose head does not contain
             the tip of its base: gh pr update-branch in MERGE mode, then a
             read until the head moves, as shepherd-pr rebase does. Never
@@ -442,8 +444,9 @@ class StackShepherd {
         })
         return
       }
-      const reasons = layerReasons(read.raw, read.pr.approval, read.pr.threads, contexts, false)
-      layers.push({ number, pr: read.pr, reasons })
+      const { raw, rules, pr } = read
+      const reasons = layerReasons(raw, pr.approval, pr.threads, rules, contexts, false)
+      layers.push({ number, pr, reasons })
     }
     const failing = [
       ...layers
@@ -590,13 +593,13 @@ class StackShepherd {
         })
         return
       }
-      const reasons = layerReasons(read.raw, pr.approval, pr.threads, contexts, false)
+      const reasons = layerReasons(read.raw, pr.approval, pr.threads, read.rules, contexts, false)
+      // "is behind its base" and "checks are <state>" are shepherd's own
+      // rules for a safe merge (#583). They make no claim about the rulesets.
       if (pr.behind) reasons.push('is behind its base')
       if (pr.inSync === false) reasons.push('is out of sync with its branch')
       if (!GREEN.includes(pr.checks.state)) reasons.push(`checks are ${pr.checks.state}`)
-      for (const name of unreportedRequired(read.raw, contexts)) {
-        reasons.push(`required check ${name} has not reported`)
-      }
+      reasons.push(...unreportedRequired(read.raw, contexts).map(unreportedCheck))
       if (reasons.length > 0) failing.push({ number, reasons })
     }
     failing.push(...this.closed(stack))

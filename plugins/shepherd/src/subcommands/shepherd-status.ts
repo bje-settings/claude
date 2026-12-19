@@ -67,21 +67,23 @@ Prints one JSON document and changes nothing:
   targets          open, non-draft pull requests that a human has already
                    marked for auto-merge, in the order the loop should take
                    them. A label narrows this list to pull requests that
-                   carry it. Without --all, a pull request that is not
-                   ready by the review rules of its base, or that requests
-                   a team review, is left out. Then
-                   each GitHub stack that is ready, as {stack, base,
-                   layers}: its number, the branch it merges into, and its
-                   open layers, bottom first. With a label, a stack counts
-                   when one of its open layers carries it
+                   carry it. Without --all, a pull request with a reason
+                   under not_ready is left out. Then each GitHub stack that
+                   is ready, as {stack, base, layers}: its number, the branch
+                   it merges into, and its open layers, bottom first. With a
+                   label, a stack counts when one of its open layers carries
+                   it
   not_ready        the pull requests left out, as {number, title, author,
                    reasons}. Each reason is "needs an approval", "has
                    unresolved review threads", "has a pending team review
-                   request" (a team in reviewRequests), or "could not be
-                   read". gh could not read the last one in full. stderr
-                   names it, and --all keeps it here. With --all, no other
-                   pull request is here. Then each stack left out, as {stack,
-                   base, layers, failing}.
+                   request", or "could not be read". The team reason needs a
+                   team in reviewRequests. It also needs rules that ask for a
+                   code owner review, or rules that could not be read. "could
+                   not be read" is a pull request that gh could not read in
+                   full. stderr names that pull request, and --all keeps it
+                   here. With --all, no other pull request is here.
+                   Then each stack left out, as {stack, base, layers,
+                   failing}.
                    \`failing\` lists each layer that is not ready, as
                    {number, reasons}
   queue            one entry per base the targets use, by base, as
@@ -112,9 +114,10 @@ Each target carries \`approval\` (met, missing, not_required, or null) and
 rules of each base decide what is required: an approval count above 0, a
 code owner review, an approval of the last push, or resolved review
 threads. A reviewDecision can require an approval too. A read that fails is
-null, and stderr names the branch or the pull request. It leaves nothing
-out. When the rules fail, approval rests on reviewDecision alone. When the
-threads fail, only threads is null.
+null, and stderr names the branch or the pull request. A null verdict leaves
+nothing out. When the rules fail, approval rests on reviewDecision alone, and
+a team request is still a reason. When the threads fail, only threads is
+null.
 
 Each target also carries \`files\`, its changed files, on the end. A stack
 target's files are those of each open layer. \`files\` is null when the
@@ -124,14 +127,15 @@ Every open layer of a stack is judged by the rules of the stack base, not
 of its own base, as GitHub merges it. A layer is not ready when it "is a
 draft", "needs an approval", "has unresolved review threads", "has a
 pending team review request", or when a required check of the stack base
-failed ("required check <name> failed"). An entry that is "is closed" did
-not merge. A merged entry is no layer. With --all, the approval, the
-threads and the team request count for nothing; a draft and a failed
-required check still do. A required check that has not reported
-yet is no reason: shepherd-stack wait waits for it. A stack read that
-fails, in full or in part, leaves out each stack it could not read, and
-stderr says why. It never puts a stack in not_ready. A layer of a stack is
-never a pull request target too.
+failed ("required check <name> failed"). The team reason needs the same
+rules as under not_ready, from the stack base. An entry that is "is
+closed" did not merge. A merged entry is no layer. With --all, the
+approval, the threads and the team request count for nothing; a draft and a
+failed required check still do. A required check that has not reported yet
+is no reason: shepherd-stack wait waits for it. A stack read that fails, in
+full or in part, leaves out each stack it could not read, and stderr says
+why. It never puts a stack in not_ready. A layer of a stack is never a pull
+request target too.
 
 Ordering: gh-security's merge-risk:<band> label first (low, then unlabelled,
 then medium, then high), oldest first within a band. Each target carries the

@@ -877,6 +877,40 @@ it('leaves out a pull request with a pending team review request, but not with -
   expect(forced.not_ready).toEqual([])
 })
 
+it('makes a pull request with a pending team review request a target when no rule asks for a code owner', async () => {
+  // The acceptance case of #583: a count of 0, an approval from a bot
+  // outside the team, and an empty `reviewDecision`.
+  const pull: PullRequestRow = {
+    ...depPr(1, { bot: false }),
+    reviews: [{ state: 'APPROVED', author: { login: 'a-bot' }, commit: { oid: 'sha1' } }],
+    reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
+  }
+
+  const result = await statusOf([], [pull], { requiredReviews: async () => rules(0) })
+
+  const document = JSON.parse(result.stdout)
+  expect(numbers(document.targets)).toEqual([1])
+  expect(document.targets[0].approval).toBe('not_required')
+  expect(document.not_ready).toEqual([])
+})
+
+it('keeps the team reason when the rules of the base cannot be read', async () => {
+  const pull: PullRequestRow = {
+    ...depPr(1),
+    reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
+  }
+
+  const result = await statusOf([], [pull], {
+    requiredReviews: async () => ({ reviews: null, unavailable: 'gh: HTTP 502' }),
+  })
+
+  const document = JSON.parse(result.stdout)
+  expect(document.targets).toEqual([])
+  expect(document.not_ready.map((entry: { reasons: string[] }) => entry.reasons)).toEqual([
+    ['has a pending team review request'],
+  ])
+})
+
 it('makes the same pull request a target with --all, in any position, beside a label', async () => {
   // Rule 15 (b) and (i) on #465.
   for (const argv of [

@@ -178,7 +178,7 @@ So the tests assert the repository half of `gh_calls` as `{ cwd: <target>, repos
 rather than as argv. `subcommands/shepherd-status.test.ts` does the same for its two listings. The
 capture keeps the field because it is the Python's record. Apart from the #216 removals and the
 #460 additions above, and the #465, #466, #467 and #503 additions below, nobody edits the
-captures. #469 and #463 edit none.
+captures. #469, #463 and #583 edit none.
 
 ## What #465 changed
 
@@ -252,6 +252,19 @@ and no byte of a case changed.
   `a_non_positive_duration_falls_back`. The `ciSecondsPerHead` entry in
   `divergences-shepherd.json` records this. Its `cases` is empty for the reason of
   `skippedNoAutomerge`.
+
+## What #583 changed
+
+#583 changes the `reason` of a `settle` that reads `BLOCKED`, and edits no capture. No case was
+added or removed, and no byte of a case changed.
+
+- **A base that requires nothing.** The Python named the merge state alone. The port now says
+  "blocked by a ruleset requirement shepherd cannot read", because no rule asks for an approval or
+  for resolved threads. `subcommands/shepherd-pr.settle.test.ts` pins that text.
+- **The replay.** No capture recorded a rule. So `BLOCKED_ON_APPROVAL` in
+  `subcommands/shepherd-pr.test-support.ts` gives three cases a base that requires an approval.
+  The missing approval is a known cause, so the reason is the text of the Python. The
+  `settleBlockedReason` entry in `divergences-shepherd.json` records this, and names the cases.
 
 ## The capture script
 

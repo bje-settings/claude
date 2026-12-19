@@ -32,7 +32,7 @@
 // gone from the tree. The file and line references below point to what they held at
 // `cd0d515`. This file keeps them because each one says where a rule came
 // from.
-import { GhError, type MergeQueueEntry } from '../lib/gh.ts'
+import { GhError, type MergeQueueEntry, type RequiredReviews } from '../lib/gh.ts'
 import { toplevel } from '../lib/git.ts'
 import type { Writer } from '../lib/streams.ts'
 import {
@@ -45,6 +45,7 @@ import {
   oneLine,
   type PullSummary,
   pendingRuns,
+  readRequiredContexts,
   readReviewRules,
   readUnresolvedThreads,
   type ShepherdContext,
@@ -53,6 +54,7 @@ import {
   tailLines,
   UNREADABLE_BLOCK,
   unreadableBlock,
+  unreportedCheck,
   unreportedRequired,
 } from '../shepherd.ts'
 
@@ -420,15 +422,22 @@ cannot make it act on the wrong pull request.
             \`merged\`; \`closed\` when it was closed while settling; \`blocked\`
             when a read proves auto-merge cannot fire (a BLOCKED merge state
             seen on two reads, or a reviewDecision of REVIEW_REQUIRED or
-            CHANGES_REQUESTED on one), naming the fields it read. A BLOCKED
-            merge state with checks passed, approval met and threads
-            resolved says "blocked by a ruleset requirement shepherd cannot
-            read". Only a BLOCKED merge state with no blocking
-            reviewDecision reads the rules and threads. It gives \`changed\`
-            when the merge state moved to BEHIND or DIRTY, so the caller
-            decides again; \`open\` when the bound passed with GitHub saying
-            nothing either way. \`waited\` is measured, and \`reads_ok\`,
-            \`read_failures\` and \`read_error\` say how the reading itself went.
+            CHANGES_REQUESTED on one), naming the fields it read. Only a
+            BLOCKED merge state with no blocking reviewDecision reads the
+            review rules, the threads when the rules ask for them, and then
+            the required checks. When the rules cannot be read, settle does
+            not read the required checks. When either cannot be read, the
+            reason names the merge state alone. Else the reason also names
+            each "required check <name> has not reported". When every
+            required check has reported, the reason can be "blocked by a
+            ruleset requirement shepherd cannot read". This reason needs
+            checks passed or none, approval met or not_required, and threads
+            resolved or not_required. It names that approval and those
+            threads. The result is \`changed\` when the merge state moved to
+            BEHIND or DIRTY, so the caller decides again; \`open\` when the
+            bound passed with GitHub saying nothing either way. \`waited\` is
+            measured, and \`reads_ok\`, \`read_failures\` and \`read_error\` say
+            how the reading itself went.
             The LAST read decides: a bound that arrives on a read that failed
             is \`ok: false\` rather than \`open\`, while a failure that a later
             successful read followed is counted and nothing more.
@@ -826,35 +835,45 @@ export class Shepherd {
 
   // ------------------------------------------------------------ actions ---
 
+  /** The branch whose rules judge `pull`. `missingField` refuses an answer
+   *  without `baseRefName`, so it is a name gh gave. */
+  rulesBaseOf(pull: Record<string, unknown>): string {
+    return this.options.rulesBase ?? String(pull.baseRefName)
+  }
+
   /** The summary of `pull`, with the review rules of its base, and the
-   *  threads when the rules ask for them (#465). `state` and the `blocked`
-   *  reason of `settle` read it. */
-  async reviewed(pull: Record<string, unknown>): Promise<PullSummary> {
-    // `missingField` refuses an answer without `baseRefName`, so it is a
-    // name gh gave.
+   *  threads when the rules ask for them (#465). `rules` are those rules,
+   *  or `null` when they were not read (#583). `state` and the `blocked`
+   *  reason of `settle` read both. */
+  async reviewed(pull: Record<string, unknown>): Promise<{
+    readonly pr: PullSummary
+    readonly rules: RequiredReviews | null
+  }> {
     const err = this.options.context.output.err
-    const base = this.options.rulesBase ?? String(pull.baseRefName)
-    const rules = await readReviewRules(this.options.gh, base, err)
+    const rules = await readReviewRules(this.options.gh, this.rulesBaseOf(pull), err)
     const unresolved =
       rules?.threadResolution === true
         ? await readUnresolvedThreads(this.options.gh, this.options.number, err)
         : null
-    return summary(pull, rules, unresolved)
+    return { pr: summary(pull, rules, unresolved), rules }
   }
 
   /**
    * What `state` reports, with the pull request as gh answered it, or
    * `null` with {@link readErr} set. `shepherd-stack` reads the draft
-   * flag and the rollup of each layer from `raw`.
+   * flag and the rollup of each layer from `raw`, and judges a team request
+   * by `rules` (#583). No command prints `rules`.
    */
   async stateOf(): Promise<{
     readonly raw: Record<string, unknown>
     readonly detail: string
+    readonly rules: RequiredReviews | null
     readonly pr: PullState & BranchSync
   } | null> {
     const pull = await this.readPull()
     if (pull === null) return null
-    const shaped = await this.withBehind(await this.reviewed(pull))
+    const { pr, rules } = await this.reviewed(pull)
+    const shaped = await this.withBehind(pr)
     const sync = await this.withSync(pull)
     // `missingField` refuses an answer without `headRefOid`, so it is a
     // commit gh named.
@@ -863,7 +882,7 @@ export class Shepherd {
         ? `the pull request's head is out of sync with its branch: headRefOid ` +
           `${String(pull.headRefOid)}, ${String(pull.headRefName)} at ${sync.branchRefOid}`
         : 'read'
-    return { raw: pull, detail, pr: { ...shaped, ...sync } }
+    return { raw: pull, detail, rules, pr: { ...shaped, ...sync } }
   }
 
   async state(): Promise<void> {
@@ -1247,16 +1266,31 @@ export class Shepherd {
 
   /**
    * The reason for a `blocked` verdict. A blocking `reviewDecision` is a
-   * known cause, so its reason stays. A BLOCKED merge state alone gets the
-   * review rules and the threads, through {@link reviewed}. Then
-   * {@link unreadableBlock} decides if no cause is left (#567). Only a
-   * `blocked` verdict makes these reads.
+   * known cause, so its reason stays. Only another `blocked` verdict makes
+   * the reads below.
+   *
+   * {@link reviewed} reads the review rules, and the threads when the rules
+   * ask for them. Rules that could not be read end the reads, and `detail`
+   * stays the reason. Then this reads the required checks (#583). `detail`
+   * also stays when they could not be read. A required check that has not
+   * reported is a cause, so the reason names it, whatever the verdicts say.
+   * With none, {@link unreadableBlock} decides if no cause is left (#567).
    */
   async blockedReason(raw: Record<string, unknown>, detail: string): Promise<string> {
     // `summary` folds a falsy `reviewDecision` to `""`, so `String` is safe.
     if (BLOCKING_REVIEW_DECISIONS.includes(String(summary(raw).reviewDecision))) return detail
-    if (!unreadableBlock(await this.reviewed(raw))) return detail
-    return `${UNREADABLE_BLOCK}: mergeStateStatus is BLOCKED with approval met and threads resolved`
+    const { pr, rules } = await this.reviewed(raw)
+    if (rules === null) return detail
+    const { gh, context } = this.options
+    const contexts = await readRequiredContexts(gh, this.rulesBaseOf(raw), context.output.err)
+    if (contexts === null) return detail
+    const unreported = unreportedRequired(raw, contexts)
+    if (unreported.length > 0) return [detail, ...unreported.map(unreportedCheck)].join(' and ')
+    if (!unreadableBlock(pr)) return detail
+    return (
+      `${UNREADABLE_BLOCK}: mergeStateStatus is BLOCKED with approval ${pr.approval} and ` +
+      `threads ${pr.threads}`
+    )
   }
 
   async settle(): Promise<void> {

@@ -493,6 +493,15 @@ const standingReviews = (pull: unknown): { state: string; commit: string }[] => 
  * code owner, or when `reviewDecision` names a decision. A ruleset can leave
  * `reviewDecision` empty, so the rules decide too.
  *
+ * `reviewDecision` stays a source beside the rules (#583). It is GitHub's
+ * own verdict. It also shows classic branch protection, which the rules
+ * endpoint does not list.
+ *
+ * A code owner rule with a count of 0 needs one approval (#583). GitHub
+ * asks for it only when the pull request changes a file that has a code
+ * owner. shepherd reads no CODEOWNERS file, so it cannot derive if an owned
+ * file changed.
+ *
  * A required approval is met by `reviewDecision` APPROVED, or by enough
  * standing APPROVED reviews. A code owner rule takes at least one. This
  * does not prove that the approver is a code owner: that needs CODEOWNERS
@@ -594,7 +603,8 @@ export const readReviewRules = async (
 /**
  * The status-check contexts that the rules of `base` require, or `null`
  * when they could not be read. stderr then says why. A stack is then judged
- * by its rollup alone (#469). `requiredContexts` reads the rules that
+ * by its rollup alone (#469), and the `blocked` reason of `settle` names
+ * the merge state alone (#583). `requiredContexts` reads the rules that
  * `readReviewRules` reads, so this is no new kind of read.
  */
 export const readRequiredContexts = async (
@@ -605,7 +615,7 @@ export const readRequiredContexts = async (
   const answer = await gh.requiredContexts({ branch: base })
   if (answer.unavailable === null) return answer.contexts
   err.write(
-    `the required checks of ${base} are unavailable: ${answer.unavailable}; the rollup alone decides\n`,
+    `the required checks of ${base} are unavailable: ${answer.unavailable}; no required check is judged\n`,
   )
   return null
 }
@@ -809,18 +819,31 @@ export const hasTeamRequest = (pull: unknown): boolean => {
   )
 }
 
+/**
+ * Whether a pending team review request is a reason (#583). It is one when
+ * the rules of the base ask for a code owner review. `rules` is `null` when
+ * they were not read. The request is then a reason too, because nothing
+ * proves that GitHub does not wait for the team.
+ */
+export const needsTeamReview = (pull: unknown, rules: RequiredReviews | null): boolean =>
+  (rules === null || rules.codeOwner) && hasTeamRequest(pull)
+
 /** The reason for a BLOCKED merge state that shepherd has no cause for
  *  (#567). */
 export const UNREADABLE_BLOCK = 'blocked by a ruleset requirement shepherd cannot read'
 
 /**
- * Whether a BLOCKED pull request has no cause that shepherd can read. The
- * checks passed, the approval is `met`, and the threads are `resolved`.
- * GitHub can still block on a rule that it does not show, such as a code
- * owner review (#567).
+ * Whether the verdicts of a BLOCKED pull request show no cause. The checks
+ * `passed`, or there are `none`. The approval and the threads are satisfied,
+ * or the rules do not ask for them (#583). A null verdict was not read, so
+ * it is not satisfied. GitHub can still block on a rule that it does not
+ * show, such as a code owner review (#567). {@link unreportedRequired}
+ * names a required check with no row, which no verdict shows.
  */
 export const unreadableBlock = (pull: PullSummary): boolean =>
-  pull.checks.state === 'passed' && pull.approval === 'met' && pull.threads === 'resolved'
+  ['passed', 'none'].includes(pull.checks.state) &&
+  (pull.approval === 'met' || pull.approval === 'not_required') &&
+  (pull.threads === 'resolved' || pull.threads === 'not_required')
 
 /** Why a layer of a stack is not ready (#469). */
 export const IS_DRAFT = 'is a draft'
@@ -828,6 +851,9 @@ export const NOT_OPEN = 'is closed'
 
 /** The reason for a required check of the stack base that failed. */
 export const failedCheck = (name: string): string => `required check ${name} failed`
+
+/** The reason for a required check with no row in the rollup. */
+export const unreportedCheck = (name: string): string => `required check ${name} has not reported`
 
 /**
  * The required contexts that failed on the head of `pull`: a rollup row of
@@ -843,7 +869,8 @@ export const failedRequired = (pull: unknown, contexts: readonly string[] | null
 /**
  * The required contexts with no row at all in the rollup of `pull`.
  * `shepherd-stack wait` waits for these, and `merge` refuses on them.
- * `null` contexts name none.
+ * `shepherd-pr settle` names them as the cause of a block (#583). `null`
+ * contexts name none, which does not prove that each check reported.
  */
 export const unreportedRequired = (pull: unknown, contexts: readonly string[] | null): string[] => {
   const raw = field(pull, 'statusCheckRollup')
@@ -853,16 +880,17 @@ export const unreportedRequired = (pull: unknown, contexts: readonly string[] | 
 
 /**
  * Why one open layer of a stack is not ready, from its approval and threads
- * by the rules of the stack base (ruling 4 on #469). A team review request
- * is a reason too (#567). `--all` drops the review, thread and team
- * reasons, as it does for a pull request. A draft and a
- * failed required check still count. A null verdict, from a read that
- * failed, proves nothing missing.
+ * by the rules of the stack base (ruling 4 on #469). `rules` are those
+ * rules, and {@link needsTeamReview} reads them for a team review request
+ * (#583). `--all` drops the review, thread and team reasons, as it does for
+ * a pull request. A draft and a failed required check still count. A null
+ * verdict, from a read that failed, proves nothing missing.
  */
 export const layerReasons = (
   pull: unknown,
   approval: Approval | null,
   threads: Threads | null,
+  rules: RequiredReviews | null,
   contexts: readonly string[] | null,
   all: boolean,
 ): string[] => {
@@ -870,7 +898,7 @@ export const layerReasons = (
   if (isTruthy(field(pull, 'isDraft'))) reasons.push(IS_DRAFT)
   if (!all && approval === 'missing') reasons.push(NEEDS_APPROVAL)
   if (!all && threads === 'unresolved') reasons.push(UNRESOLVED_THREADS)
-  if (!all && hasTeamRequest(pull)) reasons.push(TEAM_REVIEW)
+  if (!all && needsTeamReview(pull, rules)) reasons.push(TEAM_REVIEW)
   return [...reasons, ...failedRequired(pull, contexts).map(failedCheck)]
 }
 
@@ -929,6 +957,7 @@ export const stackFailing = (
               read.rows.get(layer.number),
               approvalOf(read.rows.get(layer.number), rules),
               threadsOf(rules, threads.get(layer.number) ?? null),
+              rules,
               read.contexts,
               all,
             ),
@@ -1038,7 +1067,7 @@ export interface StatusOptions {
  * Without `--all`, a pull request whose approval is `missing`, or whose
  * threads are `unresolved`, is not a target either. It goes to
  * `not_ready`, in the same order, with each reason, so the report can name
- * it (#465). A team in `reviewRequests` is a reason too (#567).
+ * it (#465). {@link needsTeamReview} gives the team reason (#583).
  *
  * `pulls` holds the full row of each candidate. Each row in `unread` goes to
  * `not_ready` as "could not be read", also with `--all` (#552).
@@ -1077,15 +1106,12 @@ export const statusDocument = (
       })
       continue
     }
-    const shaped = summary(
-      pull,
-      options.rules.get(baseOf(pull)) ?? null,
-      options.threads.get(Number(field(pull, 'number'))) ?? null,
-    )
+    const rules = options.rules.get(baseOf(pull)) ?? null
+    const shaped = summary(pull, rules, options.threads.get(Number(field(pull, 'number'))) ?? null)
     const reasons: NotReadyReason[] = []
     if (shaped.approval === 'missing') reasons.push(NEEDS_APPROVAL)
     if (shaped.threads === 'unresolved') reasons.push(UNRESOLVED_THREADS)
-    if (hasTeamRequest(pull)) reasons.push(TEAM_REVIEW)
+    if (needsTeamReview(pull, rules)) reasons.push(TEAM_REVIEW)
     if (options.all || reasons.length === 0) {
       targets.push(shaped)
     } else {

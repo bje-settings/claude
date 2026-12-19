@@ -37,6 +37,12 @@ const THREADS: GhResults['requiredReviews'] = {
   unavailable: null,
 }
 
+/** A code owner review, with a count of 0. */
+const CODE_OWNER: GhResults['requiredReviews'] = {
+  reviews: { approvals: 0, codeOwner: true, threadResolution: false, lastPush: false },
+  unavailable: null,
+}
+
 /** A check run of `name` in `conclusion`, or still running. */
 const run = (name: string, conclusion: string | null) => ({
   __typename: 'CheckRun',
@@ -265,18 +271,78 @@ it('state judges every layer by the rules of the stack base, and names each clos
   expect(ran.document.ready).toBe(false)
 })
 
-it('state names a layer with a pending team review request (#567)', async () => {
+/** A stack whose two layers have an approval. A team review request is
+ *  still pending on #471. */
+const teamRequested = (): StackWorld => {
   const state = world()
+  const reviews = [{ author: { login: 'a' }, state: 'APPROVED', commit: { oid: 'x' } }]
+  ;(state.layers[0] as Layer).overrides = { reviews }
   ;(state.layers[1] as Layer).overrides = {
+    reviews,
     reviewRequests: [{ __typename: 'Team', name: 'Owners', slug: 'owners' }],
   }
+  return state
+}
 
-  const ran = await stack(serve(state), 'state')
+/** Rules that could not be read. */
+const UNREAD: GhResults['requiredReviews'] = { reviews: null, unavailable: 'gh: HTTP 502' }
 
-  expect(ran.document.failing).toEqual([
-    { number: 471, reasons: ['has a pending team review request'] },
-  ])
-  expect(ran.document.ready).toBe(false)
+/** The stack base asks for a code owner, and the own base of #471 does not. */
+const ownerOnMain = (branch: string) => (branch === 'main' ? CODE_OWNER : NO_RULE)
+
+/** The stack base asks for no code owner, and the own base of #471 does. */
+const ownerOffMain = (branch: string) => (branch === 'main' ? NO_RULE : CODE_OWNER)
+
+for (const [what, rules] of [
+  ['asks for a code owner (#567)', ownerOnMain],
+  ['has rules that cannot be read (#583)', () => UNREAD],
+] as const) {
+  it(`state names a layer with a pending team review request when the stack base ${what}`, async () => {
+    const ran = await stack(serve(teamRequested(), { rules }), 'state')
+
+    expect(ran.document.failing).toEqual([
+      { number: 471, reasons: ['has a pending team review request'] },
+    ])
+    expect(ran.document.ready).toBe(false)
+  })
+
+  it(`merge refuses a pending team review request when the stack base ${what}, and merges nothing`, async () => {
+    // No `merge` reply: `mergeStack` would throw here.
+    const ran = await stack(serve(teamRequested(), { methods: BOTH, rules }), 'merge')
+
+    expect(ran.document).toMatchObject({
+      ok: false,
+      result: 'not_ready',
+      failing: [{ number: 471, reasons: ['has a pending team review request'] }],
+    })
+  })
+}
+
+it('state is ready with a pending team review request when the stack base asks for no code owner', async () => {
+  const ran = await stack(serve(teamRequested(), { rules: ownerOffMain }), 'state')
+
+  expect(ran.document.failing).toEqual([])
+  expect(ran.document.ready).toBe(true)
+  // The rules are for the reasons alone. The printed layer does not change.
+  for (const layer of ran.document.layers) {
+    expect(Object.keys(layer)).toEqual(['number', 'pr', 'reasons'])
+    expect(layer.pr).not.toHaveProperty('rules')
+  }
+})
+
+it('merge merges a stack with a pending team review request when the stack base asks for no code owner', async () => {
+  const gh = serve(teamRequested(), { methods: BOTH, merge: mergeAll, rules: ownerOffMain })
+
+  const ran = await stack(gh, 'merge')
+
+  expect(ran.document).toMatchObject({
+    ok: true,
+    result: 'merged',
+    layers: [
+      { number: 470, state: 'MERGED' },
+      { number: 471, state: 'MERGED' },
+    ],
+  })
 })
 
 it('state reads the threads of each layer when the stack base asks for them', async () => {
